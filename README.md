@@ -13,8 +13,9 @@ A vector map of the world of GTA V for FiveM. It is sharp at every zoom, finds r
 - **A layer for Leaflet.** If your phone or panel has a Leaflet map already, replace the tile layer and keep the rest of your code.
 - **Routes by road** with one-way streets, the next turn and a new route when the player leaves the old one.
 - **Postal codes** at the cursor or on the houses, a search for them, and functions that find the nearest one and the place of a code.
+- **The blips of your server** with the icons of the game, in groups that the player can hide. One line in a resource gives them their names, and exports add markers of your own.
 - **Light and dark**, every colour is a CSS variable. Names in English and Russian, and one file adds a language.
-- One download of 2.2 MB. Nothing is drawn while the map stands still.
+- One download of 2.3 MB. Nothing is drawn while the map stands still.
 
 ![The map of the resource with a route](images/route.jpg)
 
@@ -45,7 +46,85 @@ They are in `config.lua`.
 | `Zoom`              | `4.5`     | The zoom when the map opens.                                                                                                                                   |
 | `Postals`           | `'hover'` | `'hover'`: the postal code and the street under the cursor. `'always'`: all codes stand on the map when it is near enough. `'off'`: none, and no search field. |
 | `ClickSetsWaypoint` | `true`    | A click sets the waypoint of the game.                                                                                                                         |
+| `Blips`             | `true`    | The map shows [the blips of the game](#blips-and-markers). `false`: none.                                                                                      |
+| `BlipCategories`    | `{}`      | [Your own groups](#groups) for the blips.                                                                                                                      |
 | `Interval`          | `100`     | Milliseconds between two positions of the player, only while the map is open.                                                                                  |
+
+## Blips and markers
+
+The map shows the blips of all your resources that the main map of the game shows, with the same icons and colours. A click on a blip sets the waypoint on it. The button under the search field opens a list of groups, and the player can hide each of them. `Config.Blips = false` turns the blips off.
+
+The icons come from the game itself. A blip whose icon is no picture there is a dot. The rectangles of `AddBlipForArea` are not shown.
+
+### The names of your blips
+
+The game does not tell the name of a blip to other scripts, so the map shows the usual name of the icon. One line in the `fxmanifest.lua` of the resource that makes the blips tells it the right one:
+
+```lua
+client_scripts {
+    '@rnk-map/import.lua',   -- above your own scripts
+    'client.lua'
+}
+```
+
+It also tells the category of a blip and the radius of a circle. Without it, the map leaves the circles out.
+
+- `shared_script '@rnk-map/import.lua'` works too.
+- Scripts in JavaScript need `'@rnk-map/import.js'`. A resource with scripts in both languages needs both lines.
+- Nothing else changes for the resource. It needs no `dependency` for this.
+- The import does not see scripts in C#, natives that are called by their hash, and natives that a script put into a variable before the import. Their blips stand on the map with the usual name of the icon.
+
+### Groups
+
+The map puts each blip into a group by its icon: `areas`, `shops`, `services`, `vehicles`, `style`, `leisure`, `work`, `property` or `other`. You can change it in `config.lua`. A name of your own is shown as you write it:
+
+```lua
+Config.BlipCategories = {
+    [280] = 'work',
+    [304] = 'Gangs'
+}
+```
+
+If a script gives a blip its own category with `SetBlipCategory` (12 or higher) and the text `BLIP_CAT_12` for it, the map uses that name.
+
+### Markers of your own
+
+Your resource can also put markers on this map only, without a blip on the minimap:
+
+```lua
+local function addToMap()
+    exports['rnk-map']:SetMarker('bakery', {
+        x = 215.0, y = -810.0, label = 'Bakery', sprite = 52, color = 2, category = 'Jobs'
+    })
+    exports['rnk-map']:SetMarker('zone', { x = 120.0, y = -1940.0, radius = 150.0, color = '#ff8000' })
+end
+
+-- At the start of this resource, and again after a restart of the map, because it loses the markers then.
+AddEventHandler('onClientResourceStart', function(name)
+    if name == GetCurrentResourceName() or name == 'rnk-map' then
+        addToMap()
+    end
+end)
+
+-- A click on a marker, also with ClickSetsWaypoint = false. All resources get this event.
+AddEventHandler('rnk-map:markerClicked', function(id, resource)
+    if resource == GetCurrentResourceName() then
+        print('clicked', id)
+    end
+end)
+```
+
+| Field      |                                                                                                                                                     |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `x`, `y`   | The place.                                                                                                                                          |
+| `label`    | The text under the cursor.                                                                                                                          |
+| `sprite`   | The number of a [blip icon](https://docs.fivem.net/docs/game-references/blips/).                                                                    |
+| `color`    | The number of a [blip colour](https://docs.fivem.net/docs/game-references/blips/#blip-colors), or a colour as in CSS.                               |
+| `icon`     | The address of your own picture in place of `sprite`: `https://cfx-nui-my-resource/web/icon.png`. The file must be in the `files` of your resource. |
+| `category` | The group: one of the names above, or your own. Without it, that of the icon, or `other`.                                                           |
+| `radius`   | Metres. A circle on the ground.                                                                                                                     |
+
+Without `sprite`, `icon` and `radius` the marker is a pin. `SetMarker` with the same name changes the marker, and `RemoveMarker('bakery')` removes it. Two resources can use the same name. The markers of a resource go when it stops.
 
 ## Use it in your own UI
 
@@ -247,7 +326,22 @@ if (found) map.setView(found.at, 6);
 
 Both functions also work with `'off'`. The layer for Leaflet has the same option and the same functions.
 
-The codes and their places come from the [postal code map of Virus_City](https://forum.cfx.re/t/release-postal-code-map-minimap-new-improved-v1-3/147458). If your server uses other codes, replace the file `web/data/postals.json`: it is a list of `["1000", x, y]`.
+Your own codes can be numbers or texts. In your own page they belong to one map:
+
+```js
+map.setPostal('LS-12', { x: 215, y: -810 }); // Adds the code or moves it. null removes it, also a code of the map.
+```
+
+For the map of the resource there are exports. The search field takes codes of up to 8 characters:
+
+```lua
+exports['rnk-map']:SetPostal('LS-12', 215.0, -810.0)   -- adds the code or moves it
+exports['rnk-map']:RemovePostal('8053')                -- also removes a code of the map
+```
+
+When your resource stops, the codes are as before. After a restart of `rnk-map` call the exports again, as in [the example above](#markers-of-your-own).
+
+The codes and their places come from the [postal code map of Virus_City](https://forum.cfx.re/t/release-postal-code-map-minimap-new-improved-v1-3/147458). If your server uses other codes everywhere, replace the file `web/data/postals.json`: it is a list of `["1000", x, y]`.
 
 What the routes do not know:
 
@@ -281,6 +375,12 @@ exports['rnk-map']:IsOpen()
 exports['rnk-map']:SetWaypoint(x, y)      -- the waypoint of the game
 exports['rnk-map']:ClearWaypoint()
 
+exports['rnk-map']:SetMarker(id, marker)  -- see "Markers of your own"
+exports['rnk-map']:RemoveMarker(id)
+exports['rnk-map']:SetPostal(code, x, y)  -- see "Postal codes"
+exports['rnk-map']:RemovePostal(code)
+
+AddEventHandler('rnk-map:markerClicked', function(id, resource) end)
 AddEventHandler('rnk-map:waypointChanged', function(x, y) end)   -- x is nil when the waypoint is gone
 AddEventHandler('rnk-map:closed', function() end)
 ```

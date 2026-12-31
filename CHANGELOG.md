@@ -2,10 +2,18 @@
 
 ## 1.2.0
 
+- The map of the resource shows the blips of the game with their icons and colours. A click on one sets the waypoint on it.
+- A list of groups in the resource: the player hides the blips that they do not need, and the map keeps the choice.
+- `import.lua` and `import.js`: one line in a resource with blips tells the map their names, their categories and the radius of circles.
+- Exports for other resources: `SetMarker` and `RemoveMarker` for markers of your own, `SetPostal` and `RemovePostal` for postal codes. The event `rnk-map:markerClicked` tells a click on such a marker.
+- The icons are smaller when the map is far.
+- `rnk-map:closed` also comes when `rnk-map` stops while the map is open.
 - Library: `setPostal` adds a postal code of your own to a map, moves one or removes it, and `searchPostals` finds the codes that start with a text. The layer for Leaflet has both.
 - Library: a marker can show its label only under the cursor (`labelMode: 'hover'`), and it can have a circle on the ground (`radius` in metres).
 - Library: the box of the map has the zoom as a whole number in `data-zoom`, so your CSS can change the size of the icons with it.
 - The next turn names the street behind the crossing. About 2.5 % of the texts had no name or a wrong one: that of a short piece of road inside the crossing, or that of a street behind the turn after it.
+
+If you keep your own `config.lua`, it works as it is, and the map shows the blips. The new lines are `Config.Blips = true`, where `false` turns the blips off, and `Config.BlipCategories = {}` for your own groups.
 
 ## 1.1.1
 
