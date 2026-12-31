@@ -38,7 +38,7 @@ const STAND_IN = {
 function answerOf(url) {
   const { origin, pathname } = new URL(url);
   const name = pathname.split('/').pop();
-  if (!hasData() && pathname.includes('/data/')) return STAND_IN[name] ?? null;
+  if (pathname.includes('/island/') || (!hasData() && pathname.includes('/data/'))) return STAND_IN[name] ?? null;
   const folder = `${origin}/` === RESOURCE ? join(ROOT, 'release', 'rnk-map') : ROOT;
   const file = join(folder, pathname);
   return existsSync(file) ? readFileSync(file) : null;
@@ -46,7 +46,7 @@ function answerOf(url) {
 
 const { address, stop } = await serve(8090);
 const browser = await openBrowser();
-await browser.intercept([`${RESOURCE}*`, ...(hasData() ? [] : ['*/data/*'])], answerOf);
+await browser.intercept([`${RESOURCE}*`, '*/island/*', ...(hasData() ? [] : ['*/data/*'])], answerOf);
 let failures = 0;
 
 /** Runs one check. A page that writes an error or a warning into the console fails it. */
@@ -134,6 +134,8 @@ async function click(x, y) {
   await browser.mouse('mouseReleased', x, y, { buttons: 0 });
 }
 
+const readData = (name) => browser.run(async (path) => (await fetch(path)).json(), `/dist/data/${name}`);
+
 const near = (value, wanted, by) => assert.ok(Math.abs(value - wanted) <= by, `${value} is not near ${wanted}`);
 
 // The pages ---------------------------------------------------------------------------------------------------------------
@@ -182,6 +184,79 @@ await check('the card of a waypoint names its postal code, and does not when the
     await waitFor(() => document.getElementById('rest').textContent.includes('min'));
     assert.match(await browser.run(() => document.getElementById('rest').textContent), wanted);
   }
+});
+
+await check('the search takes a postal code, goes there and sets the waypoint', async () => {
+  const type = (text) => browser.send('Input.insertText', { text });
+  const press = async (key, text) => {
+    await browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, text });
+    await browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key });
+  };
+  const rows = () => [...document.querySelectorAll('#codes button')].map((row) => row.textContent);
+  const isOpen = () => !document.getElementById('page').hidden;
+
+  await browser.goto(`${address}/release/rnk-map/web/index.html`);
+  await waitFor(isDrawn);
+  const file = await readData('postals.json');
+  const [code] = file[1];
+  const start = code.slice(0, 1);
+  const wanted = file.filter(([one]) => one.startsWith(start)).slice(0, 5);
+  assert.equal(await browser.run(() => document.activeElement.tagName), 'BODY');
+  await click(200, 78);
+  assert.equal(await browser.run(() => document.activeElement.id), 'code');
+  await type(start);
+  await waitFor(() => document.querySelector('#codes button') !== null);
+  const found = await browser.run(rows);
+  assert.equal(found.length, wanted.length);
+  for (const [i, [one]] of wanted.entries()) assert.match(found[i], new RegExp(`^${one}[^0-9]`));
+  writeFileSync(join(pictures, 'search.png'), await browser.picture());
+
+  // Escape empties the field, a wrong number says so, and Enter takes the first code.
+  await press('Escape');
+  await waitFor(() => document.getElementById('codes').textContent === '');
+  assert.deepEqual(await browser.run(() => document.getElementById('code').value), '');
+  assert.ok(await browser.run(isOpen));
+  await type('00');
+  await waitFor(() => document.getElementById('codes').textContent === 'No such number');
+  await press('Enter', '\r');
+  await press('Escape');
+  await type(code);
+  await press('Enter', '\r');
+  await waitFor((text) => document.getElementById('rest').textContent.endsWith(`postal ${text}`), code);
+  assert.deepEqual(await browser.run(() => [document.activeElement.tagName, document.getElementById('code').value]), [
+    'BODY',
+    code,
+  ]);
+  assert.equal(await browser.run(() => getComputedStyle(document.getElementById('codes')).display), 'none');
+
+  // A row does the same. Then the field has no focus, so Escape closes the map.
+  await click(200, 78);
+  await type(start);
+  await waitFor((count) => document.querySelectorAll('#codes button').length === count, wanted.length);
+  await browser.run(() => document.querySelector('#codes button:last-child').click());
+  await waitFor((text) => document.getElementById('rest').textContent.endsWith(`postal ${text}`), wanted.at(-1)[0]);
+  await press('Escape');
+  assert.ok(!(await browser.run(isOpen)));
+
+  // With `ClickSetsWaypoint = false` the map only goes there and shows the code. With the codes off there is no field.
+  const message = {
+    action: 'open',
+    language: 'ru',
+    theme: 'light',
+    zoom: 5,
+    player: { x: 215, y: -810 },
+    waypoint: false,
+  };
+  await browser.run((data) => window.postMessage(data), { ...message, postals: 'hover', clickSetsWaypoint: false });
+  await waitFor(isDrawn);
+  assert.equal(await browser.run(() => document.getElementById('code').value), '');
+  await click(200, 78);
+  await type(code);
+  await press('Enter', '\r');
+  await waitFor((text) => document.querySelector('.rnk-map-markers').textContent.includes(text), code);
+  assert.ok(await browser.run(() => document.getElementById('card').hidden));
+  await browser.run((data) => window.postMessage(data), { ...message, postals: 'off', clickSetsWaypoint: true });
+  await waitFor(() => document.getElementById('search').hidden);
 });
 
 await check('the page of the resource tells client.lua that it listens, and asks again without an answer', async () => {
@@ -507,7 +582,6 @@ await check('the ground stays under the markers while Leaflet zooms, also when a
 
 // The names and the postal codes ------------------------------------------------------------------------------------------
 
-const readData = (name) => browser.run(async (path) => (await fetch(path)).json(), `/dist/data/${name}`);
 const hoverText = () => {
   const label = document.querySelector('.rnk-map-hover');
   return label === null || label.hidden ? '' : label.textContent;
@@ -515,25 +589,13 @@ const hoverText = () => {
 const move = (x, y, more = { button: 'none', buttons: 0 }) => browser.mouse('mouseMoved', x, y, more);
 
 await check('a street name grows evenly with the wheel, and at rest its letters have the new size', async () => {
-  await openMap(START);
-  const { spots, streets } = await readData('labels.json');
-  // A name on the widest road stays through the whole zoom.
-  const [[street, x, y]] = spots.filter(([, , , , zoom]) => zoom < 4).sort((a, b) => b[6] - a[6]);
-  const text = streets[street][0];
-  await browser.run((center) => map.setView(center, 4.7), { x, y });
-  await waitFor(
-    (name) => [...document.querySelectorAll('.rnk-map-name')].some((one) => one.textContent === name),
-    text,
-  );
-  await pause(900);
-  await browser.run((name) => {
-    const away = (one) => {
-      const { left, top, width, height } = one.firstElementChild.getBoundingClientRect();
-      return Math.hypot(left + width / 2 - innerWidth / 2, top + height / 2 - innerHeight / 2);
-    };
-    const [element] = [...document.querySelectorAll('.rnk-map-name')]
-      .filter((one) => one.textContent === name)
-      .sort((a, b) => away(a) - away(b));
+  // The island has one street name, so no other one takes its place while the zoom changes.
+  await openMap({ dataUrl: `${address}/island/`, center: { x: -500, y: -1000 }, zoom: 4.7 });
+  await browser.run(() => map.ready);
+  await waitFor(() => document.querySelector('.rnk-map-name-road'));
+  await pause(300);
+  await browser.run(() => {
+    const element = document.querySelector('.rnk-map-name-road');
     const letters = element.firstElementChild;
     window.sizes = [];
     const look = () => {
@@ -542,8 +604,9 @@ await check('a street name grows evenly with the wheel, and at rest its letters 
       requestAnimationFrame(look);
     };
     look();
-  }, text);
-  for (let i = 0; i < 28; i += 1) {
+  });
+  // The browser can put several turns of the wheel together, so their count is open.
+  for (let i = 0; i < 100 && (await browser.run(() => map.getView().zoom)) < 6.95; i += 1) {
     await browser.mouse('mouseWheel', 640, 360, { button: 'none', buttons: 0, deltaX: 0, deltaY: -120 });
     await pause(30);
   }
@@ -553,11 +616,10 @@ await check('a street name grows evenly with the wheel, and at rest its letters 
   near(last[0], 7, 0.1);
   assert.ok(last[1] / first[1] > 1.5, `${first[1]} px became ${last[1]} px`);
   assert.ok(last[2] / first[2] > 1.5, `the letters are ${last[2]} px wide and were ${first[2]} px`);
+  // Letters of two sizes are not alike to the last part of a pixel.
   for (let i = 1; i < sizes.length; i += 1) {
-    const [[zoomBefore, before], [zoom, now]] = [sizes[i - 1], sizes[i]];
-    // Slower than the map. Letters of two sizes are not alike to the last part of a pixel.
-    const most = 2 ** (Math.abs(zoom - zoomBefore) / 2) * 1.03;
-    assert.ok(now / before < most && before / now < most, `${before} px to ${now} px at zoom ${zoom}`);
+    const step = sizes[i][1] / sizes[i - 1][1];
+    assert.ok(step > 0.97 && step < 1.12, `${sizes[i - 1][1]} px to ${sizes[i][1]} px at zoom ${sizes[i][0]}`);
   }
 });
 
@@ -619,8 +681,10 @@ await check(
     await move(640, 360);
     await waitFor(() => document.querySelector('.rnk-map-hover')?.hidden === false);
     assert.match(await browser.run(hoverText), new RegExp(`^${code}, .+`));
-    const nearest = await browser.run((point) => map.findPostal(point), { x: x + 3, y: y + 4 });
-    assert.deepEqual(nearest, { code, at: { x, y }, distance: 5 });
+    const nearest = await browser.run((point) => map.nearestPostal(point), { x: x + 3, y: y + 4 });
+    assert.deepEqual([nearest.code, nearest.at, nearest.distance], [code, { x, y }, 5]);
+    assert.deepEqual(await browser.run((text) => map.findPostal(text), code).then(({ at }) => at), { x, y });
+    assert.equal(await browser.run(() => map.findPostal('no code')), null);
     writeFileSync(join(pictures, 'hover.png'), await browser.picture());
 
     // A click keeps the label, a drag takes it away, and the end of the drag brings it back.
@@ -653,17 +717,18 @@ await check('the layer for Leaflet has the postal codes too, and no label over i
   await openLeafletPage();
   const [[code, x, y]] = await readData('postals.json');
   const found = await browser.run(
-    async (at) => {
+    async (at, code) => {
       window.leaflet = openLeaflet({});
       window.layer = createLayer({ postals: 'hover' }).addTo(leaflet);
       await layer.ready;
       leaflet.setView([at.y, at.x], 0, { animate: false });
       await pause(300);
-      return (await layer.findPostal(at)).code;
+      return [(await layer.nearestPostal(at)).code, (await layer.findPostal(code)).at];
     },
     { x, y },
+    code,
   );
-  assert.equal(found, code);
+  assert.deepEqual(found, [code, { x, y }]);
   const [middle, button] = await browser.run(() => {
     const middleOf = (element) => {
       const { left, top, width, height } = element.getBoundingClientRect();
