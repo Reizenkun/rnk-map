@@ -8,7 +8,7 @@ import type * as Leaflet from 'leaflet';
 import type { MapOptions, Point, Route, Theme } from './api.ts';
 import { filesOf } from './data/files.ts';
 import { LanguageChoice } from './names/language.ts';
-import { planRoute, routeOf } from './routes/planner.ts';
+import { findRoute } from './routes/planner.ts';
 import { Drawing } from './view/drawing.ts';
 import { Ready } from './view/ready.ts';
 import { showError } from './view/show-error.ts';
@@ -23,7 +23,7 @@ export interface RnkMapLayer extends Leaflet.Layer {
   /** Reads the colours again too: call it after a change of the CSS variables. */
   setTheme(theme: Theme): void;
   setLanguage(language: string): Promise<void>;
-  /** The fastest way by road, or `null` when no road leads there. */
+  /** The fastest way by road, or `null` when no road leads there or both places are at one point of the road. */
   findRoute(from: Point, to: Point): Promise<Route | null>;
   /** Shows a route under the names of the map. `null` removes it. */
   setRoute(route: Pick<Route, 'points'> | null): void;
@@ -130,9 +130,8 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
       return this.#language.set(language);
     }
 
-    async findRoute(from: Point, to: Point): Promise<Route | null> {
-      const plan = await planRoute(files, from, to);
-      return plan === null ? null : routeOf(plan, this.#language.current);
+    findRoute(from: Point, to: Point): Promise<Route | null> {
+      return findRoute(files, from, to, () => this.#language.current);
     }
 
     setRoute(route: Pick<Route, 'points'> | null): void {

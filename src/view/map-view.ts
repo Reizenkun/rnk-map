@@ -2,7 +2,7 @@
 import type { MapOptions, MapView, Marker, Player, Point, Progress, Route, Theme } from '../api.ts';
 import { filesOf, type MapFiles } from '../data/files.ts';
 import { LanguageChoice } from '../names/language.ts';
-import { planRoute, routeOf } from '../routes/planner.ts';
+import { findRoute, planRoute, routeOf } from '../routes/planner.ts';
 import { Camera } from './camera.ts';
 import { Drawing } from './drawing.ts';
 import { Gestures } from './gestures.ts';
@@ -136,9 +136,8 @@ export class RnkMapView implements MapView {
     this.#wake();
   }
 
-  async findRoute(from: Point, to: Point): Promise<Route | null> {
-    const plan = await planRoute(this.#files, from, to);
-    return plan === null ? null : routeOf(plan, this.#language.current);
+  findRoute(from: Point, to: Point): Promise<Route | null> {
+    return findRoute(this.#files, from, to, () => this.#language.current);
   }
 
   setRoute(route: Pick<Route, 'points'> | null): void {
@@ -156,7 +155,7 @@ export class RnkMapView implements MapView {
     const player = this.#player.last;
     if (player === null) throw new Error('RNK Map: call setPlayer before navigateTo');
     const plan = await planRoute(this.#files, player, target);
-    if (plan === null) return null;
+    if (plan === null || plan.length === 0) return null;
     if (call === this.#navigationCall && !this.#isDestroyed) {
       this.#navigation = new Navigation(this.#files, { ...target }, plan);
       this.#wake();

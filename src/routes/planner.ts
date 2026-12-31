@@ -32,6 +32,17 @@ export async function planRoute(files: MapFiles, from: Player, to: Point): Promi
   return { line: lineOf(route), turns: turnsOf(graph.net, route), names: graph.net.file.names, length, seconds };
 }
 
+/** The fastest route for a page, or `null` when no road leads there or both places are at one point of the road. */
+export async function findRoute(
+  files: MapFiles,
+  from: Player,
+  to: Point,
+  language: () => Language,
+): Promise<Route | null> {
+  const plan = await planRoute(files, from, to);
+  return plan === null || plan.length === 0 ? null : routeOf(plan, language());
+}
+
 /** What is left of a route after `at` metres. */
 export function restOfPlan(
   plan: Plan,

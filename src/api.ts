@@ -83,13 +83,16 @@ export interface MapView {
   setPlayer(player: Player | null): void;
   /** Keeps the player in the middle, until the user drags the map. */
   setFollow(enabled: boolean): void;
-  /** The fastest way by road, or `null` when no road leads there. It changes nothing on the map. */
+  /**
+   * The fastest way by road. `null` when no road leads there, or when both places are at one point of the road. It changes
+   * nothing on the map.
+   */
   findRoute(from: Point, to: Point): Promise<Route | null>;
   /** Shows a route that stays as it is. `null` removes it. Ends `navigateTo`. */
   setRoute(route: Pick<Route, 'points'> | null): void;
   /**
    * Leads the player to a place: the route gets shorter on the way, and a new one is found when the player leaves it.
-   * Needs a player. Answers the first route, or `null` when no road leads there. `navigateTo(null)` ends it.
+   * Needs a player. Answers the first route, or `null` as `findRoute` does. `navigateTo(null)` ends it.
    */
   navigateTo(target: Point | null): Promise<Route | null>;
   /** Reads the colours again too: call it after a change of the CSS variables. */

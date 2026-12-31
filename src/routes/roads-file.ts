@@ -109,6 +109,7 @@ export function readRoads(file: ArrayBuffer): RoadFile {
   for (let edge = 0; edge < edges; edge += 1) {
     start += reader.unsigned();
     const end = start + reader.signed();
+    if (start >= nodes || end < 0 || end >= nodes) throw new Error('a road leads to a node that is not in the file');
     first[edge] = start;
     second[edge] = end;
     flags[edge] = reader.byte();

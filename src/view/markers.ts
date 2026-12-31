@@ -9,7 +9,7 @@ const MARGIN_PX = 60;
 const PIN =
   '<svg class="rnk-map-pin" viewBox="0 0 28 38" width="28" height="38"><path d="M14 1C6.800 1 1 6.700 1 13.800 1 23 14 37 14 37s13-14 13-23.200C27 6.700 21.200 1 14 1z"/><circle cx="14" cy="13.800" r="5"/></svg>';
 const PLAYER =
-  '<svg viewBox="0 0 40 40" width="40" height="40"><path d="M20 4 32 33 20 27 8 33z"/><circle cx="20" cy="20" r="9.500"/></svg>';
+  '<svg viewBox="0 0 40 40" width="40" height="40"><path d="M20 2 30 33 20 27 10 33z"/><circle cx="20" cy="20" r="9.500"/></svg>';
 
 interface MarkerElement {
   readonly root: HTMLElement;

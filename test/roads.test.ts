@@ -124,6 +124,51 @@ test('a player who drives on is not sent back at once', () => {
   assert.equal(routeIn(graph, [140, 0], [150, 100], 270)!.length, 160 + 100 + 150);
 });
 
+test('a start and a target at a crossing use every open road there', () => {
+  const graph = new RoadGraph(SQUARE);
+  const pointsOf = (from: readonly [number, number], to: readonly [number, number]) => {
+    const { x, y } = routeIn(graph, from, to)!;
+    return x.map((value, i) => [Math.round(value), Math.round(y[i])]);
+  };
+
+  assert.deepEqual(pointsOf([0, 0], [0, 100]), [
+    [0, 0],
+    [0, 100],
+  ]);
+  assert.deepEqual(pointsOf([0, 0], [100, 0]), [
+    [0, 0],
+    [100, 0],
+  ]);
+  // The south side is closed in this direction, so the way goes round.
+  assert.deepEqual(pointsOf([200, 0], [100, 0]), [
+    [200, 0],
+    [210, 100],
+    [200, 200],
+    [0, 200],
+    [0, 0],
+    [100, 0],
+  ]);
+  assert.deepEqual(pointsOf([205, 50], [200, 0]), [
+    [205, 50],
+    [200, 0],
+  ]);
+  assert.deepEqual(pointsOf([0, 200], [200, 0]), [
+    [0, 200],
+    [200, 200],
+    [210, 100],
+    [200, 0],
+  ]);
+  assert.equal(routeIn(graph, [200, 0], [200, 0])!.length, 0);
+});
+
+test('a player at a crossing is not sent back at once', () => {
+  const graph = new RoadGraph(SQUARE);
+
+  // Both ways round the block take about as long. A heading of 180 is south, so the road to the north lies behind.
+  assert.deepEqual([...routeIn(graph, [0, 0], [200, 200], 180)!.x].slice(0, 2), [0, 200]);
+  assert.deepEqual([...routeIn(graph, [0, 0], [200, 200], 90)!.y].slice(0, 2), [0, 200]);
+});
+
 test('the same place twice is a route of two points without a length', () => {
   const route = routeIn(new RoadGraph(SQUARE), [50, 0], [50, 0])!;
 
@@ -133,6 +178,16 @@ test('the same place twice is a route of two points without a length', () => {
 test('a file that is cut off or of another kind is refused with a reason', () => {
   assert.throws(() => readRoads(SQUARE.slice(0, SQUARE.byteLength - 1)), /not complete/);
   assert.throws(() => readRoads(new ArrayBuffer(8)), /not a road file/);
+  const roadTo = (to: number) =>
+    roadFile(
+      [
+        [0, 0, 0],
+        [200, 0, 0],
+      ],
+      [{ from: 0, to, lanes: [1, 1] }],
+    );
+  assert.equal(readRoads(roadTo(1)).edges, 1);
+  for (const to of [2, -1]) assert.throws(() => readRoads(roadTo(to)), /not in the file/);
 });
 
 test('the heap gives the smallest key first', () => {
