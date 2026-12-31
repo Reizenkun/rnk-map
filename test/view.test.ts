@@ -90,7 +90,7 @@ test('a glide with a zoom moves the target straight to the middle and ends exact
 /** Steps a motion with 60 frames in a second until it rests. Answers the count of frames. */
 function rest(motion: Motion, player: { x: number; y: number } | null = null): number {
   let frames = 1;
-  for (let ms = 0; motion.step(ms, player); ms += 16) frames += 1;
+  for (let ms = 0; frames < 1000 && motion.step(ms, player); ms += 16) frames += 1;
   return frames;
 }
 
@@ -112,6 +112,17 @@ test('every move comes to rest: a glide, the wheel and the run after a drag', ()
   motion.run(1, 0);
   assert.ok(rest(motion) > 20);
   assert.ok(camera.look.x < 500);
+});
+
+test('a zoom out ends also when the map grows on the way and allows less', () => {
+  const camera = cameraAt(0, 0, 4);
+  const motion = new Motion(camera, () => false);
+  motion.zoomBy(400, 300, -99);
+  motion.step(0, null);
+  camera.resize(1600, 1200);
+
+  assert.ok(rest(motion) < 100);
+  assert.equal(camera.look.zoom, camera.minZoom);
 });
 
 test('a move is one step when the user wants less motion', () => {

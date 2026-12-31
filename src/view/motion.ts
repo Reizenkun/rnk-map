@@ -95,7 +95,9 @@ export class Motion {
     if (share === 1) this.#glide = null;
   }
 
-  #stepZoom({ left, top, zoom }: { left: number; top: number; zoom: number }, passed: number): void {
+  #stepZoom({ left, top, zoom: aim }: { left: number; top: number; zoom: number }, passed: number): void {
+    // The map can have another size since the turn of the wheel, and so another least zoom.
+    const { zoom } = this.#camera.allowed({ ...this.#camera.look, zoom: aim });
     const rest = zoom - this.#camera.look.zoom;
     const isOver = Math.abs(rest) < LEAST_ZOOM || this.#isInstant();
     const next = isOver ? zoom : zoom - rest * Math.exp(-passed / ZOOM_MS);
