@@ -1,0 +1,5 @@
+dist/
+release/
+pictures/
+data/*.json
+package-lock.json

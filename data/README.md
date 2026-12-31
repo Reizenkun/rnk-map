@@ -1,0 +1,10 @@
+# Map files
+
+This folder holds `ground.bin`, `labels.json` and `roads.bin` on your computer. Git ignores them, because they are not part of the source code: see [NOTICE.md](../NOTICE.md).
+
+```sh
+npm run data                  # from the latest release
+npm run data -- rnk-map.zip   # from a release that you have already
+```
+
+A file `names.<code>.json` in this folder adds a language: see [docs/language.md](../docs/language.md).
