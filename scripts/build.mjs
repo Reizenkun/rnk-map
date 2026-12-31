@@ -58,8 +58,11 @@ for (const name of ['LICENSE', 'NOTICE.md']) cpSync(join(ROOT, name), join(resou
 
 if (hasData()) {
   writeFileSync(join(resource, 'names.template.json'), `${JSON.stringify(nameFile(), null, 2)}\n`);
-  // One fixed date: the same files give the same zip on each day.
-  const zip = zipSync({ 'rnk-map': filesIn(resource) }, { level: 9, mtime: new Date(2026, 0, 1) });
+  // One date for each version, made from its number. The same files give the same zip on each day, and a server sees the
+  // files of an update as new: FXServer reads a file again only when its date changes.
+  const [major, minor, patch] = version.split('.').map(Number);
+  const mtime = new Date(2025 + major, minor, 1 + patch);
+  const zip = zipSync({ 'rnk-map': filesIn(resource) }, { level: 9, mtime });
   writeFileSync(join(release, 'rnk-map.zip'), zip);
   console.log(`release/rnk-map.zip: ${(zip.length / 1e6).toFixed(1)} MB, SHA-256 ${digestOf(zip)}`);
 } else {
