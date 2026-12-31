@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>RNK Map: a layer for Leaflet</title>
+    <!-- Your own copy of Leaflet, as before. -->
+    <link rel="stylesheet" href="../../node_modules/leaflet/dist/leaflet.css" />
+    <script src="../../node_modules/leaflet/dist/leaflet.js"></script>
+    <!-- In a resource of yours: https://cfx-nui-rnk-map/web/rnk-map.css -->
+    <link rel="stylesheet" href="../../dist/rnk-map.css" />
+    <style>
+      body {
+        margin: 0;
+      }
+
+      #map {
+        height: 100vh;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,78 @@
+body {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  height: 100vh;
+  margin: 0;
+  font:
+    15px/1.4 'Segoe UI',
+    sans-serif;
+}
+
+/* The map fills this element, so the element needs a size. */
+#map {
+  height: 100%;
+}
+
+aside {
+  overflow: auto;
+  padding: 20px;
+  color: #e8eaee;
+  background: #181b21;
+}
+
+body.light aside {
+  color: #1b1d21;
+  background: #fff;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 20px;
+}
+
+ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li button {
+  width: 100%;
+  padding: 12px 14px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: rgba(127, 136, 152, 0.16);
+  border: 2px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+li button[aria-pressed='true'] {
+  border-color: #e5484d;
+}
+
+li b,
+li small {
+  display: block;
+}
+
+li small,
+#route {
+  opacity: 0.75;
+}
+
+/* A marker with an element of its own: see unitIcon() in main.js. */
+.unit {
+  padding: 3px 9px;
+  color: #fff;
+  font:
+    600 12px/1.4 'Segoe UI',
+    sans-serif;
+  white-space: nowrap;
+  background: #2f6fde;
+  border: 2px solid #fff;
+  border-radius: 20px;
+}

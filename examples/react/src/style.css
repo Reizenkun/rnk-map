@@ -1,0 +1,66 @@
+body {
+  margin: 0;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  color: #e8eaee;
+  font:
+    15px/1.4 'Segoe UI',
+    sans-serif;
+  background: #181b21;
+}
+
+.app.light {
+  color: #1b1d21;
+  background: #fff;
+}
+
+header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 16px;
+}
+
+h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+}
+
+button {
+  padding: 8px 14px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: rgba(127, 136, 152, 0.18);
+  border: 2px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+button[aria-pressed='true'] {
+  border-color: #4c93ff;
+}
+
+main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 200px 1fr;
+  min-height: 0;
+}
+
+nav {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 16px;
+}
+
+/* The map fills this element, so the element needs a size. */
+.map {
+  height: 100%;
+}

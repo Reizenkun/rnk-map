@@ -1,0 +1,38 @@
+body {
+  margin: 0;
+}
+
+#navigator {
+  position: fixed;
+  right: 32px;
+  bottom: 32px;
+  width: 320px;
+  overflow: hidden;
+  color: #f2f3f5;
+  font:
+    15px/1.4 'Segoe UI',
+    sans-serif;
+  background: #181b21;
+  border-radius: 14px;
+}
+
+#navigator[hidden] {
+  display: none;
+}
+
+/* The map fills this element, so the element needs a size. */
+#map {
+  height: 240px;
+}
+
+/* A colour of the map is a variable. This one makes the route green. */
+#map {
+  --rnk-map-route: #3ecf8e;
+  --rnk-map-route-edge: #1d7a52;
+}
+
+#turn {
+  min-height: 1.4em;
+  margin: 0;
+  padding: 10px 16px;
+}
