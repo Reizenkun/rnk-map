@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>RNK Map</title>
+    <link rel="stylesheet" href="rnk-map.css" />
+    <link rel="stylesheet" href="page.css" />
+  </head>
+  <body>
+    <main id="page" hidden>
+      <div id="map"></div>
+      <section id="card" hidden>
+        <div>
+          <strong id="turn"></strong>
+          <span id="rest"></span>
+        </div>
+        <button id="clear" type="button"></button>
+      </section>
+      <div id="buttons">
+        <button id="close" type="button">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <button id="follow" type="button">
+          <svg viewBox="0 0 24 24"><path d="M20 4L4 11l7 2 2 7z" /></svg>
+        </button>
+      </div>
+    </main>
+    <script type="module" src="page.js"></script>
+  </body>
+</html>
