@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import vm from 'node:vm';
 import { colourOf, partsOf } from '../resource/rnk-map/web/icons.js';
 import { read, start } from './support/lua.mjs';
 
@@ -19,6 +20,44 @@ const SHOPS = `${LIST}
   Game.blips[100] = { sprite = 52, x = 10.0, y = 20.0, colour = 2 }
   Game.blips[101] = { sprite = 52, x = 30.0, y = 40.0 }
 `;
+
+/** Loads import.lua as another resource does: \`env\` holds its own global natives. */
+const IMPORT = `
+  function loadImport(text)
+    env = setmetatable({}, { __index = _G })
+    env._G = env
+    assert(load(text, 'import', 't', env))()
+  end
+`;
+function startWithImport(options) {
+  const run = start(options);
+  run(`${LIST} ${NATIVES} ${IMPORT} loadImport([==[${read('resource', 'rnk-map', 'import.lua')}]==])`);
+  return run;
+}
+
+/** The natives that make and name blips. Each writes its call down, and gives results that nobody expects. */
+const NATIVES = `
+  Game.calls = {}
+  local last = 200
+  local function add(sprite, kind, x, y)
+    last = last + 1
+    Game.blips[last] = { sprite = sprite, type = kind, x = x, y = y }
+    return last
+  end
+  function AddBlipForCoord(x, y) return add(1, 4, x, y) end
+  function AddBlipForEntity() return add(1, 2, 0.0, 0.0) end
+  function AddBlipForRadius(x, y) return add(9, 7, 0.0, 0.0) end
+  function RemoveBlip(blip) Game.blips[blip] = nil return nil, 'removed', nil end
+  function SetBlipScale(...) Game.calls[#Game.calls + 1] = select('#', ...) end
+  function SetBlipCategory() end
+  function BeginTextCommandSetBlipName() end
+  function AddTextComponentString() end
+  function AddTextComponentInteger() end
+  function EndTextCommandSetBlipName() end
+  function SetBlipNameFromTextFile() end
+`;
+const named = (key, text) =>
+  `env.BeginTextCommandSetBlipName('${key}') env.AddTextComponentString('${text}') env.EndTextCommandSetBlipName(blip)`;
 
 test('the map opens with the blips that the game shows on its main map', () => {
   const run = start();
@@ -79,21 +118,6 @@ test('the blips are not read while the map is closed or when the server does not
   const off = start({ config: 'Config.Blips = false' });
   off(`${SHOPS} Game.exports.SetMarker('a', { x = 1, y = 2 }) Game.exports.Open() Game.pass(3000)`);
   assert.equal(off("local m = Game.last('open') return Game.reads, #m.blips, #m.markers"), 'nil 0 1');
-});
-
-test('a script can tell the name, the category and the radius of its blip', () => {
-  const run = start();
-  run(`${LIST}
-    Game.texts.BLIP_CAT_12 = 'Stores'
-    Game.blips[100] = { sprite = 52, x = 1.0, y = 2.0 }
-    Game.blips[101] = { sprite = 9, x = 3.0, y = 4.0, type = 7 }
-    Game.exports.Open()
-    TriggerEvent('rnk-map:blipNotes', { ['100'] = { name = '~r~Bakery', category = 12 }, [101] = { radius = 50.0 } })
-    Game.pass(1500)`);
-  assert.equal(
-    run("local set = Game.last('markers').set return list(set), set[1].radius, set[2].radius"),
-    'blip:100 52 1.0,2.0 0 Stores Bakery; blip:101 nil 3.0,4.0 0 areas nil 50.0 nil',
-  );
 });
 
 test('an old config.lua shows the blips, and own lines change their groups', () => {
@@ -158,4 +182,117 @@ test('a click on a marker of another resource tells its id and its resource, and
     run('local e = Game.events[1] return #Game.events, e.name, e[1], e[2]'),
     '1 rnk-map:markerClicked a jobs',
   );
+});
+
+test('the import tells the names, the category and the radius, and the script does not notice it', () => {
+  const run = startWithImport();
+  run(`Game.texts.SHOP_KEY = 'Shop ~a~ No. ~1~' Game.texts.BANK = '~g~Bank~s~' Game.texts.BLIP_CAT_12 = 'Stores'
+    blip = env.AddBlipForCoord(1.0, 2.0) ${named('STRING', '~r~Bakery')} env.SetBlipCategory(blip, 12)
+    blip = env.AddBlipForCoord(3.0, 4.0) env.BeginTextCommandSetBlipName('SHOP_KEY')
+    env.AddTextComponentString('LTD') env.AddTextComponentInteger(7) env.EndTextCommandSetBlipName(blip)
+    blip = env.AddBlipForCoord(5.0, 6.0) env.SetBlipNameFromTextFile(blip, 'BANK')
+    circle = env.AddBlipForRadius({ x = 1.0 }, 150.0)
+    env.AddTextComponentString('a text of the screen')
+    Game.exports.Open()`);
+  assert.equal(
+    run("return list(Game.last('open').blips)"),
+    [
+      'blip:201 1 1.0,2.0 0 Stores Bakery',
+      'blip:202 1 3.0,4.0 0 other Shop LTD No. 7',
+      'blip:203 1 5.0,6.0 0 other Bank',
+      'blip:204 nil 0.0,0.0 0 areas nil',
+    ].join('; '),
+  );
+  assert.equal(
+    run('return (function(...) return select("#", ...), ... end)(env.RemoveBlip(203))'),
+    '3 nil removed nil',
+  );
+  run('env.SetBlipScale(circle, 80.0, nil) Game.pass(1500)');
+  assert.equal(run("return Game.calls[1], Game.last('markers').set[1].radius"), '3 80.0');
+});
+
+test('a new blip with the handle of an old one does not take its name', () => {
+  const run = startWithImport();
+  run(`blip = env.AddBlipForCoord(1.0, 2.0) ${named('STRING', 'Old')} env.RemoveBlip(blip)
+    Game.exports.Open() Game.exports.Close()
+    Game.blips[201] = { sprite = 1, x = 1.0, y = 2.0 } Game.exports.Open()`);
+  assert.equal(run("return Game.last('open').blips[1].label"), 'nil');
+});
+
+test('the import talks only while the map is open, and also when it starts then', () => {
+  const run = startWithImport();
+  run("told = 0 AddEventHandler('rnk-map:blipNotes', function() told = told + 1 end)");
+  run(`blip = env.AddBlipForCoord(1.0, 2.0) ${named('STRING', 'Bakery')}`);
+  assert.equal(run('return told'), '0');
+  run(`Game.exports.Open() told = 0 ${named('STRING', 'Butcher')} Game.pass(1500)`);
+  assert.equal(run("return told, Game.last('markers').set[1].label"), '1 Butcher');
+  run(`Game.exports.Close() ${named('STRING', 'Baker')}`);
+  assert.equal(run('return told'), '1');
+  run(`Game.exports.Open() told = 0 loadImport([==[${read('resource', 'rnk-map', 'import.lua')}]==])
+    blip = env.AddBlipForCoord(1.0, 2.0) ${named('STRING', 'Late')} Game.pass(1500)`);
+  assert.equal(run("return told, Game.last('markers').set[1].label"), '1 Late');
+});
+
+test('a fault of the import or of the map does not reach the script', () => {
+  const run = startWithImport();
+  run(`function GetLabelText() error('no text') end
+    blip = env.AddBlipForCoord(1.0, 2.0)
+    env.SetBlipNameFromTextFile(blip, 'BANK') env.BeginTextCommandSetBlipName(nil) env.EndTextCommandSetBlipName(blip)
+    Game.exports.IsOpen = nil
+    loadImport([==[${read('resource', 'rnk-map', 'import.lua')}]==])`);
+  assert.equal(run('return env.AddBlipForCoord(3.0, 4.0)'), '202');
+});
+
+test('the import for JavaScript does the same', () => {
+  const events = {};
+  const told = [];
+  const alive = new Set([1, 2, 3]);
+  let last = 0;
+  const game = {
+    on: (name, handler) => (events[name] = handler),
+    emit: (name, notes) => told.push(JSON.parse(JSON.stringify(notes))),
+    // rnk-map does not run.
+    exports: {},
+    AddBlipForCoord: () => (last += 1),
+    AddBlipForRadius: () => (last += 1),
+    RemoveBlip: (...args) => ['removed', ...args],
+    DoesBlipExist: (blip) => alive.has(blip),
+    GetLabelText: (key) => ({ SHOP_KEY: 'Shop ~a~ No. ~1~' })[key] ?? 'NULL',
+    BeginTextCommandSetBlipName() {},
+    AddTextComponentString() {},
+    AddTextComponentInteger() {},
+    EndTextCommandSetBlipName() {},
+    SetBlipScale() {},
+    SetBlipCategory() {
+      return this;
+    },
+  };
+  vm.runInNewContext(read('resource', 'rnk-map', 'import.js'), game);
+
+  const shop = game.AddBlipForCoord(1, 2);
+  game.BeginTextCommandSetBlipName('SHOP_KEY');
+  game.AddTextComponentString('LTD');
+  game.AddTextComponentInteger(7);
+  game.EndTextCommandSetBlipName(shop);
+  const circle = game.AddBlipForRadius(1, 2, 3, 150);
+  game.SetBlipScale(circle, 80);
+  game.AddBlipForRadius(1, 2, 3, 150);
+  alive.delete(3);
+  const self = {};
+  assert.equal(game.SetBlipCategory.call(self, shop, 10), self);
+  assert.deepEqual(told, []);
+
+  events['rnk-map:askBlips']();
+  assert.deepEqual(told, [{ 1: { name: 'Shop LTD No. 7', category: 10 }, 2: { radius: 80 } }]);
+  assert.deepEqual(game.RemoveBlip(shop, 'more'), ['removed', shop, 'more']);
+  assert.deepEqual(told[1], { 1: false });
+  events['rnk-map:closed']();
+  game.RemoveBlip(circle);
+  assert.equal(told.length, 2);
+  // A fault inside stays inside.
+  game.GetLabelText = () => {
+    throw new Error('no text');
+  };
+  game.BeginTextCommandSetBlipName('SHOP_KEY');
+  game.EndTextCommandSetBlipName(circle);
 });

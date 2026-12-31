@@ -17,8 +17,11 @@ client_scripts {
 
 ui_page 'web/index.html'
 
--- Other resources load the library from https://cfx-nui-rnk-map/web/rnk-map.js, so it must be in this list.
+-- Other resources load the library from https://cfx-nui-rnk-map/web/rnk-map.js, and one of the imports from
+-- '@rnk-map/import.lua' or '@rnk-map/import.js'. So all of them must be in this list.
 files {
+    'import.lua',
+    'import.js',
     'web/*.html',
     'web/*.js',
     'web/*.css',
