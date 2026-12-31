@@ -10,8 +10,10 @@ const TURN = 45;
 const SLIGHT = 18;
 /** A road that goes on within this angle competes with the route at a fork. */
 const AHEAD = 50;
-/** Two turns closer than this many metres are one manoeuvre. */
-const JOIN_M = 32;
+/** The nodes of one crossing are closer than this many metres. Those of two crossings can be too... */
+const CROSSING_M = 32;
+/** ...but not closer than this: a road is wider. */
+const ROAD_M = 10;
 /** The street after a turn is looked for over this many metres: the short pieces inside a crossing have no name. */
 const NAME_WITHIN_M = 90;
 
@@ -25,6 +27,8 @@ export interface RouteTurn {
 
 /** A turn with its angle in degrees, left is positive. `null` for a kind means that the road only goes on. */
 interface RawTurn {
+  /** The turn is from the arc before this one into it. */
+  readonly arc: number;
   at: number;
   kind: TurnKind | null;
   street: number;
@@ -40,17 +44,32 @@ export function turnsOf(net: RoadNet, { arcs, arcAt, length }: RoadRoute): Route
     if (kind === null) continue;
     const street = streetFrom(net, arcs, arcAt, i);
     const last = joined.at(-1);
-    if (last === undefined || arcAt[i] - last.at >= JOIN_M) {
-      joined.push({ at: arcAt[i], kind, street, angle });
+    const gap = last === undefined ? Infinity : arcAt[i] - last.at;
+    if (last === undefined || gap >= CROSSING_M || (gap >= ROAD_M && !isOneTurn(net, arcs, last, i, angle))) {
+      joined.push({ arc: i, at: arcAt[i], kind, street, angle });
       continue;
     }
-    // Turns that follow at once are one: a turn over two carriageways, a curve with a slip road. Their angles add up.
+    // The parts of a turn over the two carriageways of a divided road. Their angles add up.
     last.angle += angle;
     last.street = street || last.street;
     last.kind = kind === 'merge' || kind === 'exit' ? kind : kindOfAngle(last.angle);
   }
   const turns = joined.flatMap(({ at, kind, street }): RouteTurn[] => (kind === null ? [] : [{ at, kind, street }]));
   return [...turns, { at: length, kind: 'arrive', street: 0 }];
+}
+
+/**
+ * Whether a turn that follows at once is a part of the last one. Each carriageway of a divided road has nodes of its own, so
+ * one crossing can hold several turns. At two crossings the driver has to hear of both.
+ */
+function isOneTurn(net: RoadNet, arcs: readonly number[], last: RawTurn, i: number, angle: number): boolean {
+  const [before, after] = [arcs[last.arc - 1], arcs[i]];
+  const street = net.streetOf(before);
+  // The street goes on behind the crossing, or the driver takes it back.
+  if (street !== 0 && street === net.streetOf(after)) return true;
+  if (last.angle * angle < 0 && Math.min(Math.abs(last.angle), Math.abs(angle)) > TURN) return false;
+  const isOneWay = (arc: number): boolean => !net.isOpen(arc ^ 1);
+  return (isOneWay(before) && isOneWay(after)) || arcs.slice(last.arc, i).every(isOneWay);
 }
 
 /** The kind of the turn from one arc into the next, or `null` when the driver only follows the road. */

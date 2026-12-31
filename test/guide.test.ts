@@ -4,6 +4,10 @@ import { Guide, restOf } from '../src/routes/guide.ts';
 import { RoadGraph } from '../src/routes/road-graph.ts';
 import { lineOf } from '../src/routes/route-line.ts';
 import { turnsOf } from '../src/routes/turns.ts';
+import { Navigation } from '../src/view/navigation.ts';
+import { MapFiles } from '../src/data/files.ts';
+import { planRoute } from '../src/routes/planner.ts';
+import { DEFAULT_LANGUAGE } from '../src/names/language.ts';
 import { STREET, roadFile } from './support/stand-in.ts';
 
 const LINE = { x: [0, 100, 100], y: [0, 0, 100], at: [0, 100, 200] };
@@ -155,4 +159,107 @@ test('two turns that follow at once are one: a way back over a road with two car
     { at: 100, kind: 'back', street: 0 },
     { at: 220, kind: 'arrive', street: 0 },
   ]);
+});
+
+test('two turns at two crossings stay two, also when they follow at once', () => {
+  // North on street 1, 20 m to the west on a piece of road, then north again on street 2. Each corner has another way out.
+  const roads = (street: number) => [
+    { from: 0, to: 1, lanes: [1, 1] as const, street: 1 },
+    { from: 1, to: 2, lanes: [1, 1] as const, street },
+    { from: 1, to: 3, lanes: [1, 1] as const, street },
+    { from: 2, to: 4, lanes: [1, 1] as const, street: 2 },
+    { from: 2, to: 5, lanes: [1, 1] as const, street },
+  ];
+  for (const street of [0, 3]) {
+    const graph = new RoadGraph(
+      roadFile(
+        [
+          [0, -200, 0],
+          [0, 0, 0],
+          [-20, 0, 0],
+          [200, 0, 0],
+          [-20, 200, 0],
+          [-200, 0, 0],
+        ],
+        roads(street),
+      ),
+    );
+    const [from, to] = [graph.nearest({ x: 0, y: -100 }, 5)!, graph.nearest({ x: -20, y: 100 }, 5)!];
+
+    assert.deepEqual(
+      turnsOf(graph.net, graph.route(from, to)!).map(({ kind, at }) => [kind, at]),
+      [
+        ['left', 100],
+        ['right', 120],
+        ['arrive', 220],
+      ],
+    );
+  }
+});
+
+test('a street that goes on over the lanes of a divided road is no turn', () => {
+  // Street 1 comes from the south, runs 20 m to the west inside the crossing and goes on to the north.
+  const graph = new RoadGraph(
+    roadFile(
+      [
+        [0, -200, 0],
+        [0, 0, 0],
+        [-20, 0, 0],
+        [200, 0, 0],
+        [-20, 200, 0],
+        [-200, 0, 0],
+      ],
+      [
+        { from: 0, to: 1, lanes: [1, 1], street: 1 },
+        { from: 1, to: 2, lanes: [1, 0], street: 2 },
+        { from: 1, to: 3, lanes: [1, 1], street: 2 },
+        { from: 2, to: 4, lanes: [1, 1], street: 1 },
+        { from: 2, to: 5, lanes: [1, 1], street: 2 },
+      ],
+    ),
+  );
+  const [from, to] = [graph.nearest({ x: 0, y: -100 }, 5)!, graph.nearest({ x: -20, y: 100 }, 5)!];
+
+  assert.deepEqual(
+    turnsOf(graph.net, graph.route(from, to)!).map(({ kind }) => kind),
+    ['arrive'],
+  );
+});
+
+/** A street of 1000 m to the east, and a navigation along it to a target. */
+async function driveTo(target: { x: number; y: number }) {
+  const street = roadFile(
+    [
+      [0, 0, 0],
+      [1000, 0, 0],
+    ],
+    [{ from: 0, to: 1, lanes: [1, 1] }],
+  );
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(street)) as typeof fetch;
+  const files = new MapFiles('https://map/data/');
+  const plan = await planRoute(files, { x: 100, y: 0 }, target);
+  globalThis.fetch = realFetch;
+  const navigation = new Navigation(files, target, plan!);
+  const move = (x: number, y: number, ms: number) => navigation.move({ x, y }, ms, DEFAULT_LANGUAGE);
+  return move;
+}
+
+test('a player far beside the end of the route has not arrived', async () => {
+  const move = await driveTo({ x: 800, y: 0 });
+  move(100, 0, 0);
+  move(700, 0, 1000);
+
+  assert.equal(move(800, 500, 1100).arrived, false);
+  assert.equal(move(795, 8, 1200).arrived, true);
+});
+
+test('a place off the road is reached at the end of the route or at the place itself', async () => {
+  const target = { x: 800, y: 200 };
+  const move = await driveTo(target);
+
+  assert.equal(move(700, 100, 0).arrived, false);
+  assert.equal(move(800, 100, 100).arrived, false);
+  assert.equal(move(800, 195, 200).arrived, true);
+  assert.equal((await driveTo(target))(799, 0, 0).arrived, true);
 });

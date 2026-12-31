@@ -124,6 +124,32 @@ test('a player who drives on is not sent back at once', () => {
   assert.equal(routeIn(graph, [140, 0], [150, 100], 270)!.length, 160 + 100 + 150);
 });
 
+test('no route runs over a road that is marked as outside', () => {
+  // The short way from the first node to the last one is outside, the long way round is not.
+  const roadsWith = (flags: number) =>
+    roadFile(
+      [
+        [0, 0, 0],
+        [200, 0, 0],
+        [200, 200, 0],
+        [400, 0, 0],
+      ],
+      [
+        { from: 0, to: 1, lanes: [1, 1] },
+        { from: 0, to: 2, lanes: [1, 1] },
+        { from: 1, to: 3, lanes: [1, 1], flags },
+        { from: 2, to: 3, lanes: [1, 1] },
+      ],
+    );
+
+  assert.equal(routeIn(new RoadGraph(roadsWith(STREET)), [100, 0], [390, 10])!.arcs.length, 3);
+  const route = routeIn(new RoadGraph(roadsWith(STREET | OUTSIDE)), [100, 0], [390, 10])!;
+  assert.deepEqual(
+    route.arcs.map((arc) => arc >> 1),
+    [0, 1, 3],
+  );
+});
+
 test('a start and a target at a crossing use every open road there', () => {
   const graph = new RoadGraph(SQUARE);
   const pointsOf = (from: readonly [number, number], to: readonly [number, number]) => {

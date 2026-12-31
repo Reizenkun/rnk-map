@@ -47,7 +47,7 @@ export class Language {
   }
 }
 
-const DEFAULT_LANGUAGE = new Language(ENGLISH, ([english]) => english);
+export const DEFAULT_LANGUAGE = new Language(ENGLISH, ([english]) => english);
 const RUSSIAN_LANGUAGE = new Language(RUSSIAN, ([, russian]) => russian);
 
 /** The language of a code. Any other than `en` and `ru` is read from its file. */

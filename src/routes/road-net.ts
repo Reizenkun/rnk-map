@@ -161,10 +161,12 @@ export class RoadNet {
     this.#seconds.fill(seconds * (flags[edge] & AVOIDED ? AVOIDED_FACTOR : 1), forth, back + 1);
   }
 
-  /** Counts the open arcs of each node into `#exitsFrom`, then answers the arcs in that order. */
+  /** Counts the arcs that a route can take from each node into `#exitsFrom`, then answers the arcs in that order. */
   #sortExits(): Int32Array {
     const open: number[] = [];
-    for (let arc = 0; arc < this.arcs; arc += 1) if (this.isOpen(arc)) open.push(arc);
+    for (let arc = 0; arc < this.arcs; arc += 1) {
+      if (this.isOpen(arc) && !(this.file.flags[arc >> 1] & OUTSIDE)) open.push(arc);
+    }
     const from = this.#exitsFrom;
     for (const arc of open) from[this.tailOf(arc) + 1] += 1;
     for (let node = 0; node < this.file.nodes; node += 1) from[node + 1] += from[node];
