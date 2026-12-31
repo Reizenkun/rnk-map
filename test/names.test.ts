@@ -77,7 +77,7 @@ test('the name of a street grows with the zoom, and never past its road', async 
     [3, 4.75].map((zoom) => sizeAt(25, zoom)),
     [10.5, 10.5],
   );
-  assert.ok(Math.abs(sizeAt(25, 7) - 18.9) < 0.01 && sizeAt(25, 8) === sizeAt(25, 7));
+  assert.ok(Math.abs(sizeAt(25, 7) - 23.1) < 0.01 && sizeAt(25, 8) === sizeAt(25, 7));
   for (const width of [0, 5, 8, 12, 25]) {
     let last = 10.5;
     for (let zoom = 4.5; zoom <= 7; zoom += 0.05) {
@@ -113,7 +113,7 @@ test('a larger name takes more room', () => {
     );
     return chooseNames(names, viewAt(0, 0, zoom), () => false).size;
   };
-  assert.deepEqual([at(4, 60), at(7, 60), at(7, 90)], [2, 1, 2]);
+  assert.deepEqual([at(4, 60), at(7, 60), at(7, 110)], [2, 1, 2]);
 });
 
 test('the postal codes come near, and only where the names leave room', () => {

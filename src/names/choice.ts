@@ -29,7 +29,7 @@ export const NAME_STYLES: Readonly<Record<NameKind, NameStyle>> = {
   district: { weight: 700, sizePx: 10.5, lineHeightPx: 14, growth: 1.4, spacing: 0.16, rank: 2.5 },
   nature: { weight: 500, sizePx: 11.5, lineHeightPx: 14, growth: 1.5, rank: 3 },
   place: { weight: 500, sizePx: 11.5, lineHeightPx: 14, growth: 1.5, rank: 3 },
-  road: { weight: 500, sizePx: 10.5, lineHeightPx: 13, growth: 1.8, rank: 10 },
+  road: { weight: 500, sizePx: 10.5, lineHeightPx: 13, growth: 2.2, rank: 10 },
   postal: { weight: 500, sizePx: 10, lineHeightPx: 11, growth: 1.6, rank: 100 },
 };
 /** The postal codes come at this zoom: farther away they cover the map. */
@@ -38,7 +38,7 @@ const POSTAL_ZOOM = 5.3;
 const DISTRICT_ZOOM = 5.75;
 /** Between these zooms the names grow. */
 const SMALL_ZOOM = 4.75;
-const LARGE_ZOOM = 7;
+export const LARGE_ZOOM = 7;
 /** The name of a street grows up to this share of the width of its road. */
 const ROAD_SHARE = 0.8;
 /** A longer name breaks into lines, except that of a city. Capitals with their spaces need more room. */
@@ -46,7 +46,7 @@ const LINE_LETTERS = 16;
 const LINE_CAPITALS = 12;
 /** A name starts this many pixels outside the box, so it does not pop up at the edge. */
 const MARGIN_PX = 100;
-/** The pixels between two names of one street. */
+/** The pixels between two names of one street. Larger names stand farther apart, but not as much as they grow. */
 const STREET_GAP_PX = 230;
 const MOST_NAMES = 70;
 /** The view chooses its names anew after this change of the zoom or this many pixels of a move. */
@@ -187,7 +187,10 @@ export function chooseNames(names: readonly MapName[], view: View, isShown: (nam
     if (Math.abs(spot.top - view.height / 2) > view.height / 2 + MARGIN_PX) continue;
     const growth = growthOf(name, view);
     const others = name.street === null ? [] : (streets.get(name.street) ?? []);
-    if (others.some(({ left, top }) => Math.hypot(left - spot.left, top - spot.top) < STREET_GAP_PX * growth)) continue;
+    if (
+      others.some(({ left, top }) => Math.hypot(left - spot.left, top - spot.top) < STREET_GAP_PX * Math.sqrt(growth))
+    )
+      continue;
     const boxes = boxesOf(name, spot, growth);
     if (boxes.some((box) => taken.some((other) => isOverlap(box, other)))) continue;
     taken.push(...boxes);

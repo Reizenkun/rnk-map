@@ -11,9 +11,10 @@ import { join, relative, sep } from 'node:path';
 import { build } from 'esbuild';
 import { zipSync } from 'fflate';
 import { readGround } from '../src/data/ground-file.ts';
+import { readRoads } from '../src/routes/roads-file.ts';
 import { DATA_FILES, ROOT, hasData } from './data-files.mjs';
 import { nameFile } from './name-file.mjs';
-import { withRoadWidths } from './road-widths.mjs';
+import { placeStreetNames } from './street-names.mjs';
 import { digestOf } from './take-data.mjs';
 
 const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
@@ -43,8 +44,9 @@ for (const name of readdirSync(join(ROOT, 'data')).filter((file) => /\.(bin|json
   cpSync(join(ROOT, 'data', name), join(dist, 'data', name));
 }
 if (hasData()) {
-  const [ground, labels] = ['ground.bin', 'labels.json'].map((name) => readFileSync(join(ROOT, 'data', name)));
-  const names = withRoadWidths(JSON.parse(labels), readGround(Uint8Array.from(ground).buffer));
+  const bytesOf = (name) => Uint8Array.from(readFileSync(join(ROOT, 'data', name))).buffer;
+  const labels = JSON.parse(readFileSync(join(ROOT, 'data', 'labels.json'), 'utf8'));
+  const names = placeStreetNames(labels, readGround(bytesOf('ground.bin')), readRoads(bytesOf('roads.bin')));
   writeFileSync(join(dist, 'data', 'labels.json'), JSON.stringify(names));
 }
 cpSync(dist, join(resource, 'web'), { recursive: true });
