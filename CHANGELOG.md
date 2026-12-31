@@ -1,5 +1,9 @@
 # Changes
 
+## 1.2.0
+
+- The next turn names the street behind the crossing. About 2.5 % of the texts had no name or a wrong one: that of a short piece of road inside the crossing, or that of a street behind the turn after it.
+
 ## 1.1.1
 
 - The next turn: a street that goes straight on over a crossing is no turn any more. The nodes of a crossing stand beside the lane, so about every third text said `Turn right` or `Keep left` there. The line of the route was right.

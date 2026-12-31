@@ -249,6 +249,48 @@ test('two turns at two crossings stay two, also when they follow at once', () =>
   }
 });
 
+test('a turn names the street behind the crossing, not a short piece in it and not a street behind the next turn', () => {
+  // Street 1 comes from the south. To the east lie a piece of road and then street 2, which goes on or turns to the north.
+  const turnsWith = (street: number, metres: number, end: readonly [x: number, y: number]) => {
+    const graph = new RoadGraph(
+      roadFile(
+        [
+          [0, 0, 0],
+          [0, -200, 0],
+          [-200, 0, 0],
+          [metres, 0, 0],
+          [...end, 0],
+          [metres, -200, 0],
+        ],
+        [
+          { from: 0, to: 1, lanes: [1, 1], street: 1 },
+          { from: 0, to: 2, lanes: [1, 1], street: 2 },
+          { from: 0, to: 3, lanes: [1, 1], street },
+          { from: 3, to: 4, lanes: [1, 1], street: 2 },
+          { from: 3, to: 5, lanes: [1, 1], street: 3 },
+        ],
+      ),
+    );
+    const [from, to] = [graph.nearest({ x: 0, y: -100 }, 5)!, graph.nearest({ x: end[0], y: end[1] }, 5)!];
+    const turns = turnsOf(graph.net, graph.route(from, to)!);
+    return turns.map((turn) => [turn.kind, turn.street]);
+  };
+
+  for (const piece of [0, 1, 3]) {
+    assert.deepEqual(turnsWith(piece, 18, [300, 0]), [
+      ['right', 2],
+      ['arrive', 0],
+    ]);
+  }
+  // A piece that is longer than a crossing is a street.
+  assert.deepEqual(turnsWith(3, 40, [300, 0])[0], ['right', 3]);
+  assert.deepEqual(turnsWith(0, 40, [40, 200]), [
+    ['right', 0],
+    ['left', 2],
+    ['arrive', 0],
+  ]);
+});
+
 test('a street that goes on over the lanes of a divided road is no turn', () => {
   // Street 1 comes from the south, runs 20 m to the west inside the crossing and goes on to the north.
   const graph = new RoadGraph(

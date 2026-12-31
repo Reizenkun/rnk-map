@@ -37,9 +37,10 @@ export interface RouteTurn {
 interface RawTurn {
   /** The turn is from the arc before this one into it. */
   readonly arc: number;
-  at: number;
+  readonly at: number;
+  /** The first arc behind it. A turn that has several parts ends in a later arc than `arc`. */
+  after: number;
   kind: TurnKind | null;
-  street: number;
   angle: number;
 }
 
@@ -51,23 +52,26 @@ export function turnsOf(net: RoadNet, route: RoadRoute): RouteTurn[] {
     const angle = (net.angleOf(arcs[i - 1], arcs[i]) * 180) / Math.PI;
     const kind = kindAt(net, arcs[i - 1], arcs[i], angle);
     if (kind === null) continue;
-    const street = streetFrom(net, arcs, arcAt, i);
     const last = joined.at(-1);
     const gap = last === undefined ? Infinity : arcAt[i] - last.at;
     if (last === undefined || gap >= CROSSING_M || (gap >= ROAD_M && !isOneTurn(net, arcs, last, i, angle))) {
-      joined.push({ arc: i, at: arcAt[i], kind, street, angle });
+      joined.push({ arc: i, at: arcAt[i], after: i, kind, angle });
       continue;
     }
     // The parts of a turn over the two carriageways of a divided road. Their angles add up.
     last.angle += angle;
-    last.street = street || last.street;
+    last.after = i;
     last.kind = kind === 'merge' || kind === 'exit' ? kind : kindOfAngle(last.angle);
   }
-  const turns = joined.flatMap(({ arc, at, kind, street }): RouteTurn[] => {
+  const turns = joined.flatMap(({ arc, at, after, kind }, n): RouteTurn[] => {
     if (kind === null) return [];
-    if (street !== streetBefore(net, arcs, arcAt, arc)) return [{ at, kind, street }];
-    const own = kind === 'exit' || kind === 'merge' || kind === 'back' ? kind : kindOnStreet(route, at, kind);
-    return own === null ? [] : [{ at, kind: own, street: 0 }];
+    const before = streetBefore(net, arcs, arcAt, arc);
+    const { first, main } = streetsAfter(net, route, after, joined[n + 1]?.at ?? length, before);
+    const street = main === before ? 0 : main;
+    const isOnStreet = first === before || (main !== 0 && main === before);
+    if (!isOnStreet || kind === 'exit' || kind === 'merge' || kind === 'back') return [{ at, kind, street }];
+    const own = kindOnStreet(route, at, kind);
+    return own === null ? [] : [{ at, kind: own, street }];
   });
   return [...turns, { at: length, kind: 'arrive', street: 0 }];
 }
@@ -144,11 +148,27 @@ function streetBefore(net: RoadNet, arcs: readonly number[], arcAt: readonly num
   return 0;
 }
 
-/** The first name on the route from arc `i` on, over a short way. */
-function streetFrom(net: RoadNet, arcs: readonly number[], arcAt: readonly number[], i: number): number {
+/**
+ * The first name on the route from arc `i` on, and the one that the driver has to hear. Both are the same, unless the first
+ * one is only that of a short piece inside the crossing, or still that of the street before: then the name with the most
+ * metres counts. `end` is the place of the next turn. A name that comes behind it is not the one of this turn.
+ */
+function streetsAfter(
+  net: RoadNet,
+  { arcs, arcAt, length }: RoadRoute,
+  i: number,
+  end: number,
+  before: number,
+): { first: number; main: number } {
+  const metres = new Map<number, number>();
+  let first = 0;
   for (let k = i; k < arcs.length && arcAt[k] - arcAt[i] < NAME_WITHIN_M; k += 1) {
     const street = net.streetOf(arcs[k]);
-    if (street !== 0) return street;
+    first ||= street;
+    const until = Math.min(arcAt[k + 1] ?? length, end, arcAt[i] + NAME_WITHIN_M);
+    if (street !== 0 && until > arcAt[k]) metres.set(street, (metres.get(street) ?? 0) + until - arcAt[k]);
   }
-  return 0;
+  if (first !== before && (metres.get(first) ?? 0) >= CROSSING_M) return { first, main: first };
+  const [longest] = [...metres].sort((a, b) => b[1] - a[1]);
+  return { first, main: longest?.[0] ?? 0 };
 }
