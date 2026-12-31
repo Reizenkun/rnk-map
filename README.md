@@ -1,0 +1,311 @@
+# RNK Map
+
+A vector map of the world of GTA V for FiveM. It is sharp at every zoom, finds routes by road and works in phones, tablets, dispatch panels and any other NUI page.
+
+[Русская версия](README.ru.md)
+
+| Dark                                           | Light                                            |
+| ---------------------------------------------- | ------------------------------------------------ |
+| ![The city in the dark theme](images/dark.jpg) | ![The city in the light theme](images/light.jpg) |
+
+- **A resource that is ready to use.** Players open a full map with a key, see where they are, click to set the waypoint of the game and get the way there.
+- **A library for your own UI.** One call puts the map into an element of your page. It is a plain JavaScript module and needs no framework.
+- **A layer for Leaflet.** If your phone or panel has a Leaflet map already, replace the tile layer and keep the rest of your code.
+- **Routes by road** with one-way streets, the next turn and a new route when the player leaves the old one.
+- **Light and dark**, every colour is a CSS variable. Names in English and Russian, and one file adds a language.
+- One download of 2.2 MB. Nothing is drawn while the map stands still.
+
+![The map of the resource with a route](images/route.jpg)
+
+## Install
+
+1. Download `rnk-map.zip` from the [latest release](https://github.com/Reizenkun/rnk-map/releases/latest) and unpack it into `resources`. The folder must keep the name `rnk-map`.
+2. Add this line to `server.cfg`, above the resources that use the map:
+
+   ```cfg
+   ensure rnk-map
+   ```
+
+3. Restart the server. In the game, press **F7** or type `/map`. Escape closes the map.
+
+Take the zip of the release and not the source code of this page: the source code has no map files in it.
+
+## Settings
+
+They are in `config.lua`.
+
+| Setting             | Default  |                                                                                       |
+| ------------------- | -------- | ------------------------------------------------------------------------------------- |
+| `Standalone`        | `true`   | `false`: no command and no key. Use this when only your other resources need the map. |
+| `Command`           | `'map'`  | The chat command.                                                                     |
+| `Key`               | `'F7'`   | The key. Each player can change it in the settings of the game. `false`: no key.      |
+| `Language`          | `'en'`   | `'en'`, `'ru'` or [your own](docs/language.md).                                       |
+| `Theme`             | `'dark'` | `'dark'` or `'light'`.                                                                |
+| `Zoom`              | `4.5`    | The zoom when the map opens.                                                          |
+| `ClickSetsWaypoint` | `true`   | A click sets the waypoint of the game.                                                |
+| `Interval`          | `100`    | Milliseconds between two positions of the player, only while the map is open.         |
+
+## Use it in your own UI
+
+Other resources load the library from the address of this one, so you copy nothing. The page needs three things: the style sheet, an element **with a height**, and the call.
+
+`fxmanifest.lua` of your resource:
+
+```lua
+fx_version 'cerulean'
+game 'gta5'
+
+dependency 'rnk-map'
+
+client_script 'client.lua'
+ui_page 'web/index.html'
+files { 'web/*' }
+```
+
+`web/index.html`:
+
+```html
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="https://cfx-nui-rnk-map/web/rnk-map.css" />
+    <style>
+      #map {
+        position: fixed;
+        right: 32px;
+        bottom: 32px;
+        width: 400px;
+        height: 300px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <script type="module">
+      import { createMap } from 'https://cfx-nui-rnk-map/web/rnk-map.js';
+
+      const map = createMap(document.getElementById('map'), { theme: 'dark', zoom: 5 });
+      map.setMarker('garage', { x: 215, y: -810, label: 'Garage' });
+      map.setFollow(true);
+
+      // The client script sends the position.
+      window.addEventListener('message', ({ data }) => {
+        if (data.action === 'player') map.setPlayer(data.player);
+      });
+    </script>
+  </body>
+</html>
+```
+
+`client.lua`:
+
+```lua
+CreateThread(function()
+    while true do
+        local ped = PlayerPedId()
+        local coords = GetEntityCoords(ped)
+        SendNUIMessage({
+            action = 'player',
+            player = { x = coords.x, y = coords.y, z = coords.z, heading = GetEntityHeading(ped) }
+        })
+        Wait(200)
+    end
+end)
+```
+
+All places are `{ x, y }` in metres, the same numbers that `GetEntityCoords` gives. The arrow glides from one position to the next, so five positions in a second are enough. Send them only while your page shows the map.
+
+A small navigator that you can put on your server is in [examples/fivem](examples/fivem/rnk-map-example). A phone needs a few more details: see [docs/integration.md](docs/integration.md).
+
+### React
+
+Copy [useRnkMap.js](examples/react/src/useRnkMap.js) into your project. It loads the library with its style sheet and removes the map with the component.
+
+```jsx
+import { useEffect } from 'react';
+import { useRnkMap } from './useRnkMap.js';
+
+export function PhoneMap({ player, theme }) {
+  const { box, map } = useRnkMap({ theme, center: player, zoom: 5 });
+
+  useEffect(() => map?.setPlayer(player), [map, player]);
+  useEffect(() => map?.setTheme(theme), [map, theme]);
+
+  return <div ref={box} style={{ height: 400 }} />;
+}
+```
+
+The whole project with Vite is in [examples/react](examples/react).
+
+### Vue
+
+Put the style sheet into your `index.html`: `<link rel="stylesheet" href="https://cfx-nui-rnk-map/web/rnk-map.css" />`
+
+```vue
+<script setup>
+import { onMounted, onUnmounted, useTemplateRef, watch } from 'vue';
+
+const props = defineProps({ player: Object, theme: String });
+const box = useTemplateRef('box');
+// A plain variable. The map does not work inside ref() or reactive().
+let map = null;
+let isGone = false;
+
+onMounted(async () => {
+  // The comment tells Vite to leave the address alone.
+  const { createMap } = await import(/* @vite-ignore */ 'https://cfx-nui-rnk-map/web/rnk-map.js');
+  if (isGone) return;
+  map = createMap(box.value, { theme: props.theme, center: props.player, zoom: 5 });
+  map.setPlayer(props.player);
+  map.setFollow(true);
+});
+
+onUnmounted(() => {
+  isGone = true;
+  map?.destroy();
+});
+
+watch(
+  () => props.player,
+  (player) => map?.setPlayer(player),
+);
+watch(
+  () => props.theme,
+  (theme) => map?.setTheme(theme),
+);
+</script>
+
+<template>
+  <div ref="box" style="height: 400px"></div>
+</template>
+```
+
+## Replace the tiles in Leaflet
+
+The layer works with the Leaflet that your page has already. Add the style sheet, then change one line:
+
+```js
+import { createLeafletLayer } from 'https://cfx-nui-rnk-map/web/rnk-map-leaflet.js';
+
+// Before: L.tileLayer('tiles/{z}/{x}/{y}.png').addTo(map);
+const world = createLeafletLayer(L, { theme: 'dark' }).addTo(map);
+```
+
+Your markers, popups, zooms and events stay as they are. The layer reads the scale from your map. The one condition: the places of your map are `[y, x]` in metres of the game, as `L.latLng(coords.y, coords.x)`. If your map counts in other units, read [docs/integration.md](docs/integration.md#a-leaflet-map-with-other-units).
+
+Your own tiles still work together with the layer. A satellite layer, for example, covers the drawing, and the names stay on top of it. This project ships no satellite tiles. See [docs/integration.md](docs/integration.md#your-own-tiles-with-the-layer).
+
+## Markers and routes
+
+![A dispatch panel with markers and a route](images/dispatch.jpg)
+
+```js
+// Add or move a marker. The icon can be an image or an element of your own. null removes the marker.
+map.setMarker('unit-12', { x: 428, y: -981, icon: 'police.png', label: '12-A' });
+map.onMarkerClick((id) => console.log(id));
+
+// A route between two places, for example for a taxi or for a dispatch panel.
+const route = await map.findRoute({ x: 428, y: -981 }, { x: -711, y: -912 });
+if (route) {
+  console.log(route.distance, 'metres', route.duration, 'seconds', route.nextTurn.instruction);
+  map.setRoute(route);
+  map.fitBounds(route.points);
+}
+
+// Navigation: the route follows the player, who comes from setPlayer.
+map.onProgress(({ distance, nextTurn, arrived }) => {
+  console.log(arrived ? 'You are there' : `${Math.round(nextTurn.distance)} m: ${nextTurn.instruction}`);
+});
+await map.navigateTo({ x: -711, y: -912 });
+```
+
+Every function is in [docs/api.md](docs/api.md).
+
+What the routes do not know:
+
+- They follow the roads for cars. There are no footpaths, boats and planes.
+- They know the roads of the original game. A road, a gate or an island that your server added is not in them, and a road that you closed is still open for them.
+- They start and end at the nearest road, up to 1000 m away.
+- The line of the game on the minimap can go another way.
+- The time is an estimate from the kind of road. It knows no traffic.
+
+## Colours and languages
+
+Set a variable on the element of the map, and call `map.setTheme(...)` when you change it later:
+
+```css
+#map {
+  --rnk-map-route: #3ecf8e;
+  --rnk-map-player: #ff9f0a;
+}
+```
+
+All variables are in [docs/colours.md](docs/colours.md). A new language is one JSON file: [docs/language.md](docs/language.md).
+
+## Exports and events
+
+For Lua and JavaScript client scripts. They use the full map of the resource.
+
+```lua
+exports['rnk-map']:Open()                 -- true, or false when another page has the mouse or the pause menu is open
+exports['rnk-map']:Close()
+exports['rnk-map']:IsOpen()
+exports['rnk-map']:SetWaypoint(x, y)      -- the waypoint of the game
+exports['rnk-map']:ClearWaypoint()
+
+AddEventHandler('rnk-map:waypointChanged', function(x, y) end)   -- x is nil when the waypoint is gone
+AddEventHandler('rnk-map:closed', function() end)
+```
+
+`waypointChanged` comes when the map or an export changes the waypoint. A waypoint that the player sets in the pause menu is noticed only while the map is open.
+
+## Questions
+
+**The map is empty.** Look at the bottom of the map: a red line there names the problem, and so does the console (F8). No red line and no map: the element has no height. Give it one in your CSS.
+
+**"cannot load .../ground.bin".** The map files are missing. Take `rnk-map.zip` from the release and not the source code.
+
+**Nothing loads in my own page.** `rnk-map` must be started, and its folder must have this name, because the name is a part of the address `https://cfx-nui-rnk-map/`.
+
+**"needs WebGL2".** The browser inside the game has no hardware acceleration. This happens with old graphics drivers and on virtual machines.
+
+**How much memory does it take?** About 20 MB of video memory in a phone and about 90 MB on a whole full HD screen. `map.destroy()` gives it back, so destroy the map when your page hides it.
+
+**Can I have several maps?** Yes. A page can hold up to 16 WebGL canvases, and each map takes one.
+
+**Is there an npm package?** No. The files come from the resource, so all pages on your server have the same version.
+
+**Can I put a copy into my own resource?** Yes, if it is free. See [docs/integration.md](docs/integration.md#a-copy-in-your-own-resource) and the terms below.
+
+## Work on the code
+
+You need Node 22.18 or newer.
+
+```sh
+npm install
+npm run data     # the map files from the latest release
+npm run build    # dist/ and release/
+npm start        # the page of the resource and the examples in your browser
+npm run check    # format, types, tests and build
+```
+
+`npm run test:browser` checks the pages in Chromium 103, the browser inside FiveM. The build and the tests also work without the map files.
+
+| Folder            |                                                                                                                                                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src`             | The library in TypeScript.                                                                                                                          |
+| `resource`        | The FiveM resource. The build puts the library and the map files into it.                                                                           |
+| `examples`        | Plain JavaScript, Leaflet, React and a FiveM resource.                                                                                              |
+| `docs`            | [API](docs/api.md), [integration](docs/integration.md), [languages](docs/language.md), [colours](docs/colours.md), [map files](docs/data-files.md). |
+| `scripts`, `test` | The build and the tests.                                                                                                                            |
+
+## Terms
+
+The code has the [MIT licence](LICENSE). Use it in free and in paid resources.
+
+The map files (`ground.bin`, `labels.json`, `roads.bin`) are free of charge, and they stay free. The drawing, the road nodes and the names in them belong to Rockstar Games, and this project gives no licence for them. Do not sell the map files, and do not put them into a paid package. A paid resource can use the code and ask its users to download the map files from our release. The full text is in [NOTICE.md](NOTICE.md).
+
+By Reizen. Questions: [Discord](https://discord.gg/Sh8aZhGzQ2).
+
+Not affiliated with or endorsed by Rockstar Games or Cfx.re.

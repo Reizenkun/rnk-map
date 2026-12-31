@@ -1,0 +1,303 @@
+# RNK Map
+
+Векторная карта мира GTA V для FiveM. Она чёткая на любом масштабе, строит маршруты по дорогам и работает в телефонах, планшетах, диспетчерских панелях и на любой другой странице NUI.
+
+[English version](README.md)
+
+| Тёмная                                  | Светлая                                   |
+| --------------------------------------- | ----------------------------------------- |
+| ![Город в тёмной теме](images/dark.jpg) | ![Город в светлой теме](images/light.jpg) |
+
+- **Готовый ресурс.** Игрок открывает карту клавишей, видит себя, ставит метку щелчком и сразу получает маршрут.
+- **Библиотека для своего интерфейса.** Один вызов ставит карту в элемент вашей страницы. Это обычный модуль JavaScript, фреймворк не нужен.
+- **Слой для Leaflet.** Если в вашем телефоне или панели уже есть карта на Leaflet, замените слой с тайлами, а остальной код оставьте как есть.
+- **Маршруты по дорогам** с односторонним движением, подсказкой о следующем повороте и новым маршрутом, если игрок съехал со старого.
+- **Светлая и тёмная темы**, каждый цвет задаётся переменной CSS. Названия на английском и русском, ещё один язык добавляется одним файлом.
+- Архив весит 2,2 МБ. Пока карта стоит на месте, она ничего не рисует.
+
+![Карта ресурса с маршрутом](images/route.jpg)
+
+## Установка
+
+1. Скачайте `rnk-map.zip` из [последнего релиза](https://github.com/Reizenkun/rnk-map/releases/latest) и распакуйте в `resources`. Папка должна называться `rnk-map`.
+2. Добавьте строку в `server.cfg` выше ресурсов, которые используют карту:
+
+   ```cfg
+   ensure rnk-map
+   ```
+
+3. Перезапустите сервер. В игре нажмите **F7** или введите `/map`. Escape закрывает карту.
+
+Берите архив из релиза, а не исходный код с этой страницы: в исходном коде нет файлов карты.
+
+## Настройки
+
+Они лежат в `config.lua`.
+
+| Настройка           | По умолчанию |                                                                                        |
+| ------------------- | ------------ | -------------------------------------------------------------------------------------- |
+| `Standalone`        | `true`       | `false`: без команды и клавиши. Подходит, если карта нужна только другим ресурсам.     |
+| `Command`           | `'map'`      | Команда в чате.                                                                        |
+| `Key`               | `'F7'`       | Клавиша. Игрок может сменить её в настройках игры. `false`: без клавиши.               |
+| `Language`          | `'en'`       | `'en'`, `'ru'` или [свой язык](docs/language.md).                                      |
+| `Theme`             | `'dark'`     | `'dark'` или `'light'`.                                                                |
+| `Zoom`              | `4.5`        | Масштаб при открытии.                                                                  |
+| `ClickSetsWaypoint` | `true`       | Щелчок ставит метку игры.                                                              |
+| `Interval`          | `100`        | Сколько миллисекунд между двумя позициями игрока. Работает, только пока карта открыта. |
+
+## Карта в своём интерфейсе
+
+Другие ресурсы берут библиотеку по адресу этого ресурса, копировать ничего не нужно. Странице нужны три вещи: таблица стилей, элемент **с высотой** и сам вызов.
+
+`fxmanifest.lua` вашего ресурса:
+
+```lua
+fx_version 'cerulean'
+game 'gta5'
+
+dependency 'rnk-map'
+
+client_script 'client.lua'
+ui_page 'web/index.html'
+files { 'web/*' }
+```
+
+`web/index.html`:
+
+```html
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="https://cfx-nui-rnk-map/web/rnk-map.css" />
+    <style>
+      #map {
+        position: fixed;
+        right: 32px;
+        bottom: 32px;
+        width: 400px;
+        height: 300px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <script type="module">
+      import { createMap } from 'https://cfx-nui-rnk-map/web/rnk-map.js';
+
+      const map = createMap(document.getElementById('map'), { theme: 'dark', language: 'ru', zoom: 5 });
+      map.setMarker('garage', { x: 215, y: -810, label: 'Гараж' });
+      map.setFollow(true);
+
+      // Позицию присылает клиентский скрипт.
+      window.addEventListener('message', ({ data }) => {
+        if (data.action === 'player') map.setPlayer(data.player);
+      });
+    </script>
+  </body>
+</html>
+```
+
+`client.lua`:
+
+```lua
+CreateThread(function()
+    while true do
+        local ped = PlayerPedId()
+        local coords = GetEntityCoords(ped)
+        SendNUIMessage({
+            action = 'player',
+            player = { x = coords.x, y = coords.y, z = coords.z, heading = GetEntityHeading(ped) }
+        })
+        Wait(200)
+    end
+end)
+```
+
+Все места задаются как `{ x, y }` в метрах, это те же числа, что даёт `GetEntityCoords`. Стрелка плавно едет от одной позиции к другой, поэтому пяти позиций в секунду достаточно. Отправляйте их, только пока карта на экране.
+
+Маленький навигатор, который можно сразу поставить на сервер, лежит в [examples/fivem](examples/fivem/rnk-map-example). Для телефона есть ещё несколько подробностей: [docs/integration.md](docs/integration.md) (на английском).
+
+### React
+
+Скопируйте [useRnkMap.js](examples/react/src/useRnkMap.js) в свой проект. Он загружает библиотеку вместе со стилями и убирает карту вместе с компонентом.
+
+```jsx
+import { useEffect } from 'react';
+import { useRnkMap } from './useRnkMap.js';
+
+export function PhoneMap({ player, theme }) {
+  const { box, map } = useRnkMap({ theme, center: player, zoom: 5 });
+
+  useEffect(() => map?.setPlayer(player), [map, player]);
+  useEffect(() => map?.setTheme(theme), [map, theme]);
+
+  return <div ref={box} style={{ height: 400 }} />;
+}
+```
+
+Весь проект на Vite лежит в [examples/react](examples/react).
+
+### Vue
+
+Добавьте стили в `index.html`: `<link rel="stylesheet" href="https://cfx-nui-rnk-map/web/rnk-map.css" />`
+
+```vue
+<script setup>
+import { onMounted, onUnmounted, useTemplateRef, watch } from 'vue';
+
+const props = defineProps({ player: Object, theme: String });
+const box = useTemplateRef('box');
+// Обычная переменная. Внутри ref() и reactive() карта не работает.
+let map = null;
+let isGone = false;
+
+onMounted(async () => {
+  // Комментарий говорит Vite не трогать адрес.
+  const { createMap } = await import(/* @vite-ignore */ 'https://cfx-nui-rnk-map/web/rnk-map.js');
+  if (isGone) return;
+  map = createMap(box.value, { theme: props.theme, center: props.player, zoom: 5 });
+  map.setPlayer(props.player);
+  map.setFollow(true);
+});
+
+onUnmounted(() => {
+  isGone = true;
+  map?.destroy();
+});
+
+watch(
+  () => props.player,
+  (player) => map?.setPlayer(player),
+);
+watch(
+  () => props.theme,
+  (theme) => map?.setTheme(theme),
+);
+</script>
+
+<template>
+  <div ref="box" style="height: 400px"></div>
+</template>
+```
+
+## Замена тайлов в Leaflet
+
+Слой работает с тем Leaflet, который уже есть на вашей странице. Подключите стили и замените одну строку:
+
+```js
+import { createLeafletLayer } from 'https://cfx-nui-rnk-map/web/rnk-map-leaflet.js';
+
+// Было: L.tileLayer('tiles/{z}/{x}/{y}.png').addTo(map);
+const world = createLeafletLayer(L, { theme: 'dark', language: 'ru' }).addTo(map);
+```
+
+Маркеры, подсказки, масштабы и события остаются как были. Слой сам берёт масштаб из вашей карты. Условие одно: места на ней заданы как `[y, x]` в метрах игры, то есть `L.latLng(coords.y, coords.x)`. Если ваша карта считает в других единицах, прочитайте [docs/integration.md](docs/integration.md#a-leaflet-map-with-other-units).
+
+Свои тайлы работают вместе со слоем. Например, спутник закроет рисунок карты, а названия останутся поверх него. Спутниковых тайлов в проекте нет. Подробности: [docs/integration.md](docs/integration.md#your-own-tiles-with-the-layer).
+
+## Маркеры и маршруты
+
+![Диспетчерская панель с маркерами и маршрутом](images/dispatch.jpg)
+
+```js
+// Добавить или передвинуть маркер. Значок может быть картинкой или вашим элементом. null убирает маркер.
+map.setMarker('unit-12', { x: 428, y: -981, icon: 'police.png', label: '12-A' });
+map.onMarkerClick((id) => console.log(id));
+
+// Маршрут между двумя местами, например для такси или диспетчера.
+const route = await map.findRoute({ x: 428, y: -981 }, { x: -711, y: -912 });
+if (route) {
+  console.log(route.distance, 'метров', route.duration, 'секунд', route.nextTurn.instruction);
+  map.setRoute(route);
+  map.fitBounds(route.points);
+}
+
+// Навигация: маршрут следует за игроком, позицию которого даёт setPlayer.
+map.onProgress(({ distance, nextTurn, arrived }) => {
+  console.log(arrived ? 'Вы на месте' : `${Math.round(nextTurn.distance)} м: ${nextTurn.instruction}`);
+});
+await map.navigateTo({ x: -711, y: -912 });
+```
+
+Все функции описаны в [docs/api.md](docs/api.md) (на английском).
+
+Чего маршруты не знают:
+
+- Они идут по дорогам для машин. Пешеходных дорожек, лодок и самолётов нет.
+- Они знают дороги оригинальной игры. Дорога, ворота или остров, которые добавил ваш сервер, в них не входят, а перекрытая вами дорога для них открыта.
+- Они начинаются и заканчиваются на ближайшей дороге, не дальше 1000 м.
+- Линия игры на миникарте может пойти иначе.
+- Время примерное, по виду дороги. Пробок оно не учитывает.
+
+## Цвета и языки
+
+Задайте переменную на элементе карты. Если меняете её позже, вызовите `map.setTheme(...)`:
+
+```css
+#map {
+  --rnk-map-route: #3ecf8e;
+  --rnk-map-player: #ff9f0a;
+}
+```
+
+Все переменные: [docs/colours.md](docs/colours.md). Новый язык это один файл JSON: [docs/language.md](docs/language.md).
+
+## Экспорты и события
+
+Для клиентских скриптов на Lua и JavaScript. Они работают с полной картой ресурса.
+
+```lua
+exports['rnk-map']:Open()                 -- true или false, если мышь у другой страницы или открыто меню паузы
+exports['rnk-map']:Close()
+exports['rnk-map']:IsOpen()
+exports['rnk-map']:SetWaypoint(x, y)      -- метка игры
+exports['rnk-map']:ClearWaypoint()
+
+AddEventHandler('rnk-map:waypointChanged', function(x, y) end)   -- x равен nil, если метки больше нет
+AddEventHandler('rnk-map:closed', function() end)
+```
+
+`waypointChanged` приходит, когда метку меняет карта или экспорт. Метку, которую игрок поставил в меню паузы, ресурс замечает, только пока карта открыта.
+
+## Вопросы
+
+**Карта пустая.** Посмотрите на низ карты: красная строка называет причину, она же есть в консоли (F8). Нет ни строки, ни карты: у элемента нет высоты. Задайте её в своём CSS.
+
+**«cannot load .../ground.bin».** Нет файлов карты. Возьмите `rnk-map.zip` из релиза, а не исходный код.
+
+**На моей странице ничего не загружается.** Ресурс `rnk-map` должен быть запущен, а его папка должна называться именно так: имя входит в адрес `https://cfx-nui-rnk-map/`.
+
+**«needs WebGL2».** В браузере внутри игры нет аппаратного ускорения. Так бывает со старыми драйверами видеокарты и на виртуальных машинах.
+
+**Сколько памяти занимает карта?** Около 20 МБ видеопамяти в телефоне и около 90 МБ на весь экран Full HD. `map.destroy()` возвращает её, поэтому убирайте карту, когда страница её прячет.
+
+**Можно ли показать несколько карт?** Да. На странице может быть до 16 холстов WebGL, каждая карта занимает один.
+
+**Есть ли пакет npm?** Нет. Файлы отдаёт ресурс, поэтому у всех страниц сервера одна версия.
+
+**Можно ли положить копию в свой ресурс?** Да, если он бесплатный. См. [docs/integration.md](docs/integration.md#a-copy-in-your-own-resource) и условия ниже.
+
+## Работа над кодом
+
+Нужен Node 22.18 или новее.
+
+```sh
+npm install
+npm run data     # файлы карты из последнего релиза
+npm run build    # dist/ и release/
+npm start        # страница ресурса и примеры в вашем браузере
+npm run check    # формат, типы, тесты и сборка
+```
+
+`npm run test:browser` проверяет страницы в Chromium 103, это браузер внутри FiveM. Сборка и тесты работают и без файлов карты.
+
+## Условия
+
+Код под [лицензией MIT](LICENSE). Используйте его в бесплатных и платных ресурсах.
+
+Файлы карты (`ground.bin`, `labels.json`, `roads.bin`) бесплатны и останутся бесплатными. Рисунок, узлы дорог и названия в них принадлежат Rockstar Games, и проект не даёт на них лицензию. Не продавайте файлы карты и не кладите их в платный набор. Платный ресурс может использовать код и попросить своих покупателей скачать файлы карты из нашего релиза. Полный текст: [NOTICE.md](NOTICE.md) (на английском).
+
+Автор: Reizen. Вопросы: [Discord](https://discord.gg/Sh8aZhGzQ2).
+
+Проект не связан с Rockstar Games и Cfx.re и не одобрен ими.
