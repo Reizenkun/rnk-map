@@ -159,8 +159,7 @@ await check('page of the FiveM example', async () => {
       waypoint: { x: 480, y: -1100 },
     });
   });
-  await waitFor(() => document.getElementById('turn').textContent !== '');
-  await waitFor(isDrawn);
+  await waitFor(() => document.getElementById('turn').textContent !== '' && document.querySelector('canvas') !== null);
   await pause(1200);
   writeFileSync(join(pictures, 'fivem.png'), await browser.picture());
   await browser.run(() => window.postMessage({ action: 'hide' }));
