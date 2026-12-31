@@ -9,5 +9,5 @@ export const hasData = () => DATA_FILES.every((name) => existsSync(join(ROOT, 'd
 /** The release that holds the map files for this source code, and the SHA-256 of its zip. `npm run build` prints it. */
 export const RELEASE = {
   url: 'https://github.com/Reizenkun/rnk-map/releases/download/v1.1.0/rnk-map.zip',
-  sha256: '769dabdcd77b8507b966a1988ef722ff81df6b4912ffdc4b7c8af7e9fe420409',
+  sha256: '2a1ac3b248cbc1be3299db7b02f2449621a030d5a6ec98249d845fe0d17e46fa',
 };

@@ -64,7 +64,7 @@ export interface Turn {
   distance: number;
   /** `exit` leaves a motorway, `merge` enters one, `back` is a U-turn, `arrive` is the end of the route. */
   kind: TurnKind;
-  /** The street after the turn, or an empty text. */
+  /** The street after the turn. Empty when it has no name, or when the player is on it already. */
   street: string;
   /** The turn as a sentence in the language of the map: "Turn left onto Alta St." */
   instruction: string;

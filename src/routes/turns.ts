@@ -10,6 +10,8 @@ const TURN = 45;
 const SLIGHT = 18;
 /** A road that goes on within this angle competes with the route at a fork. */
 const AHEAD = 50;
+/** A street bends by itself when each other way out turns this much more. */
+const BEND = 30;
 /** The nodes of one crossing are closer than this many metres. Those of two crossings can be too... */
 const CROSSING_M = 32;
 /** ...but not closer than this: a road is wider. */
@@ -21,7 +23,7 @@ export interface RouteTurn {
   /** Metres from the start of the route. */
   readonly at: number;
   readonly kind: TurnKind;
-  /** 0 for no name, or the index in the names of the road file plus 1. */
+  /** The index in the names of the road file plus 1, or 0 for no name and for the street that the driver is on already. */
   readonly street: number;
 }
 
@@ -54,7 +56,10 @@ export function turnsOf(net: RoadNet, { arcs, arcAt, length }: RoadRoute): Route
     last.street = street || last.street;
     last.kind = kind === 'merge' || kind === 'exit' ? kind : kindOfAngle(last.angle);
   }
-  const turns = joined.flatMap(({ at, kind, street }): RouteTurn[] => (kind === null ? [] : [{ at, kind, street }]));
+  const turns = joined.flatMap(({ arc, at, kind, street }): RouteTurn[] => {
+    if (kind === null) return [];
+    return [{ at, kind, street: street === streetBefore(net, arcs, arcAt, arc) ? 0 : street }];
+  });
   return [...turns, { at: length, kind: 'arrive', street: 0 }];
 }
 
@@ -79,12 +84,14 @@ function kindAt(net: RoadNet, arc: number, next: number, angle: number): TurnKin
   const others = [...net.exitsOf(net.headOf(arc))].filter((exit) => exit !== next && exit !== (arc ^ 1));
   // With no other way out there is nothing to decide.
   if (others.length === 0) return null;
+  const degreesOf = (exit: number): number => (Math.abs(net.angleOf(arc, exit)) * 180) / Math.PI;
+  const isSameStreet = net.streetOf(arc) !== 0 && net.streetOf(arc) === net.streetOf(next);
+  if (isSameStreet && others.every((exit) => degreesOf(exit) > size + BEND)) return null;
   if (size > TURN) return kindOfAngle(angle);
   const [before, after] = [net.classOf(arc), net.classOf(next)];
   if (before === MOTORWAY && after === RAMP) return 'exit';
   if (before === RAMP && after === MOTORWAY) return 'merge';
   // A fork: another road goes on in about the same direction, and this one bends away from it.
-  const degreesOf = (exit: number): number => (Math.abs(net.angleOf(arc, exit)) * 180) / Math.PI;
   const ahead = others.filter((exit) => degreesOf(exit) < AHEAD);
   if (ahead.length === 0 || size <= SLIGHT) return null;
   const isMainRoad = ahead.some((exit) => degreesOf(exit) > size + 3 && net.streetOf(exit) !== net.streetOf(arc));
@@ -97,6 +104,16 @@ function kindOfAngle(angle: number): TurnKind | null {
   if (size > BACK) return 'back';
   if (size > TURN) return side;
   return size > SLIGHT ? `slight-${side}` : null;
+}
+
+/** The street that the driver comes from. The short pieces inside the crossing can have the name of the next street already. */
+function streetBefore(net: RoadNet, arcs: readonly number[], arcAt: readonly number[], i: number): number {
+  for (let k = i - 1; k >= 0; k -= 1) {
+    const metres = arcAt[i] - arcAt[k];
+    const street = net.streetOf(arcs[k]);
+    if (metres >= CROSSING_M && (street !== 0 || metres > NAME_WITHIN_M)) return street;
+  }
+  return 0;
 }
 
 /** The first name on the route from arc `i` on, over a short way. */

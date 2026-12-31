@@ -101,6 +101,33 @@ test('the turns have a side, a street and a place, and a way straight on is no t
   assert.deepEqual(turnsTo(100, 0), [{ at: 200, kind: 'arrive', street: 0 }]);
 });
 
+test('a street that bends is no turn, and a turn that stays on the street does not name it', () => {
+  // Street 1 comes from the west and turns to the north. The side street leads to the south, or straight on to the east.
+  const turnsWith = (sideX: number, sideY: number) => {
+    const graph = new RoadGraph(
+      roadFile(
+        [
+          [0, 0, 0],
+          [-200, 0, 0],
+          [0, 200, 0],
+          [sideX, sideY, 0],
+        ],
+        [
+          { from: 0, to: 1, lanes: [1, 1], street: 1 },
+          { from: 0, to: 2, lanes: [1, 1], street: 1 },
+          { from: 0, to: 3, lanes: [1, 1], street: 2 },
+        ],
+      ),
+    );
+    const [from, to] = [graph.nearest({ x: -100, y: 0 }, 5)!, graph.nearest({ x: 0, y: 100 }, 5)!];
+    return turnsOf(graph.net, graph.route(from, to)!);
+  };
+  const arrive = { at: 200, kind: 'arrive', street: 0 };
+
+  assert.deepEqual(turnsWith(-120, -160), [arrive]);
+  assert.deepEqual(turnsWith(200, 0), [{ at: 100, kind: 'left', street: 0 }, arrive]);
+});
+
 test('a driver hears of the exit of a motorway and of the turn behind it', () => {
   const [motorway, ramp] = [0, 1];
   const graph = new RoadGraph(
