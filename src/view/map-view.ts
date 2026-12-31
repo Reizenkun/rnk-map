@@ -1,8 +1,20 @@
 /** The map of `createMap`: it joins the camera, the drawing, the markers, the player and the routes. */
-import type { MapOptions, MapView, Marker, Player, Point, Postal, PostalMode, Progress, Route, Theme } from '../api.ts';
+import type {
+  MapOptions,
+  MapView,
+  Marker,
+  NearestPostal,
+  Player,
+  Point,
+  Postal,
+  PostalMode,
+  Progress,
+  Route,
+  Theme,
+} from '../api.ts';
 import { filesOf, type MapFiles } from '../data/files.ts';
 import { LanguageChoice } from '../names/language.ts';
-import { nearestPostal } from '../names/postals.ts';
+import { findPostal, nearestPostal } from '../names/postals.ts';
 import { findRoute, planRoute, routeOf } from '../routes/planner.ts';
 import { Camera } from './camera.ts';
 import { Drawing } from './drawing.ts';
@@ -148,8 +160,14 @@ export class RnkMapView implements MapView {
     return findRoute(this.#files, from, to, () => this.#language.current);
   }
 
-  async findPostal(point: Point): Promise<Postal | null> {
-    return nearestPostal(await this.#files.postals(), point);
+  async nearestPostal(point: Point): Promise<NearestPostal | null> {
+    const [codes, roads] = await Promise.all([this.#files.postals(), this.#files.roads()]);
+    return nearestPostal(codes, roads, this.#language.current, point);
+  }
+
+  async findPostal(code: string | number): Promise<Postal | null> {
+    const [codes, roads] = await Promise.all([this.#files.postals(), this.#files.roads()]);
+    return findPostal(codes, roads, this.#language.current, code);
   }
 
   setRoute(route: Pick<Route, 'points'> | null): void {

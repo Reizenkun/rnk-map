@@ -5,10 +5,10 @@
  * zooms and its `L.Transformation` are.
  */
 import type * as Leaflet from 'leaflet';
-import type { MapOptions, Point, Postal, PostalMode, Route, Theme } from './api.ts';
+import type { MapOptions, NearestPostal, Point, Postal, PostalMode, Route, Theme } from './api.ts';
 import { filesOf } from './data/files.ts';
 import { LanguageChoice } from './names/language.ts';
-import { nearestPostal } from './names/postals.ts';
+import { findPostal, nearestPostal } from './names/postals.ts';
 import { findRoute } from './routes/planner.ts';
 import { Drawing } from './view/drawing.ts';
 import { Ready } from './view/ready.ts';
@@ -28,7 +28,8 @@ export interface RnkMapLayer extends Leaflet.Layer {
   /** The fastest way by road, or `null` when no road leads there or both places are at one point of the road. */
   findRoute(from: Point, to: Point): Promise<Route | null>;
   /** The nearest postal code, however far away it is. `null` only when the file has no codes. */
-  findPostal(point: Point): Promise<Postal | null>;
+  nearestPostal(point: Point): Promise<NearestPostal | null>;
+  findPostal(code: string | number): Promise<Postal | null>;
   /** Shows a route under the names of the map. `null` removes it. */
   setRoute(route: Pick<Route, 'points'> | null): void;
 }
@@ -161,8 +162,14 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
       this.#drawing?.setPostals(mode);
     }
 
-    async findPostal(point: Point): Promise<Postal | null> {
-      return nearestPostal(await files.postals(), point);
+    async nearestPostal(point: Point): Promise<NearestPostal | null> {
+      const [codes, roads] = await Promise.all([files.postals(), files.roads()]);
+      return nearestPostal(codes, roads, this.#language.current, point);
+    }
+
+    async findPostal(code: string | number): Promise<Postal | null> {
+      const [codes, roads] = await Promise.all([files.postals(), files.roads()]);
+      return findPostal(codes, roads, this.#language.current, code);
     }
 
     findRoute(from: Point, to: Point): Promise<Route | null> {

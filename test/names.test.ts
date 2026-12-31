@@ -4,7 +4,7 @@ import { MapFiles } from '../src/data/files.ts';
 import { RoadGraph } from '../src/routes/road-graph.ts';
 import { NameChoice, chooseNames, growthOf, namesOf, postalNamesOf } from '../src/names/choice.ts';
 import { DEFAULT_LANGUAGE, LanguageChoice } from '../src/names/language.ts';
-import { nearestPostal, plotText } from '../src/names/postals.ts';
+import { findPostal, nearestPostal, plotText } from '../src/names/postals.ts';
 import { scaleAt, type View } from '../src/view/view.ts';
 import { ISLAND } from './support/stand-in.ts';
 
@@ -134,16 +134,20 @@ test('the postal codes come near, and only where the names leave room', () => {
   assert.deepEqual([codesAt(4.5), codesAt(5.5), codesAt(6)], [[], ['8002'], ['8001', '8002']]);
 });
 
-test('the nearest postal code, and its text with the street under the cursor', () => {
+test('the nearest postal code, the place of a code, and the text under the cursor', () => {
   const roads = new RoadGraph(ISLAND.roads);
   const textAt = (x: number, y: number): string => plotText(ISLAND.postals, roads, DEFAULT_LANGUAGE, { x, y });
 
-  assert.deepEqual(nearestPostal(ISLAND.postals, { x: 0, y: -1550 }), {
+  assert.deepEqual(nearestPostal(ISLAND.postals, roads, DEFAULT_LANGUAGE, { x: 0, y: -1550 }), {
     code: '102',
     at: { x: 0, y: -1450 },
+    street: 'Second St',
     distance: 100,
   });
-  assert.equal(nearestPostal([], { x: 0, y: 0 }), null);
+  assert.equal(nearestPostal([], roads, DEFAULT_LANGUAGE, { x: 0, y: 0 }), null);
+  const placeOf = (code: string | number) => findPostal(ISLAND.postals, roads, DEFAULT_LANGUAGE, code);
+  assert.deepEqual(placeOf('101'), { code: '101', at: { x: -450, y: -1450 }, street: 'First St' });
+  assert.deepEqual([placeOf(101), placeOf('10'), placeOf('')], [placeOf('101'), null, null]);
   assert.deepEqual([textAt(-450, -1440), textAt(10, -1440)], ['101, First St', '102, Second St']);
   // A code without a street in reach, and the open sea.
   assert.equal(plotText([['104', 0, -1000]], roads, DEFAULT_LANGUAGE, { x: 0, y: -1000 }), '104');

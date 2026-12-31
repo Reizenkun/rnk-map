@@ -37,7 +37,7 @@ for (const call of calls) {
   button.addEventListener('click', () => choose(call));
   list.append(document.createElement('li'));
   list.lastElementChild.append(button);
-  map.findPostal(call).then(({ code }) => (button.querySelector('small').textContent = `${code}, ${call.place}`));
+  map.nearestPostal(call).then(({ code }) => (button.querySelector('small').textContent = `${code}, ${call.place}`));
 }
 
 /** Shows the way of the unit that needs the least time. */

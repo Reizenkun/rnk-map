@@ -46,7 +46,13 @@ export interface Postal {
   code: string;
   /** The place of the code on the map. */
   at: Point;
-  /** Metres from the point that was asked for. */
+  /** The nearest street. Empty when there is none within 200 metres. */
+  street: string;
+}
+
+/** The nearest postal code to a point, with the street at that point. */
+export interface NearestPostal extends Postal {
+  /** Metres from the point to the code. */
   distance: number;
 }
 
@@ -103,7 +109,9 @@ export interface MapView {
    */
   findRoute(from: Point, to: Point): Promise<Route | null>;
   /** The nearest postal code, however far away it is. `null` only when the file has no codes. */
-  findPostal(point: Point): Promise<Postal | null>;
+  nearestPostal(point: Point): Promise<NearestPostal | null>;
+  /** Where a postal code is. `null` when there is no such code. */
+  findPostal(code: string | number): Promise<Postal | null>;
   /** Shows a route that stays as it is. `null` removes it. Ends `navigateTo`. */
   setRoute(route: Pick<Route, 'points'> | null): void;
   /**
