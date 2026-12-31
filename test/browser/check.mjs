@@ -282,6 +282,25 @@ await check('a drag moves the map with the cursor, is no click and ends the foll
   assert.deepEqual([clicks.length, follow], [0, [true, false]]);
 });
 
+await check('a button that is let go outside of the page does not leave the map on the cursor', async () => {
+  await openMap(START);
+  await browser.run(() => map.ready);
+  await browser.run(() => {
+    map.setPlayer({ x: 0, y: -1500 });
+    map.setFollow(true);
+  });
+  await pause(600);
+  // The page gets the press, but not the release.
+  await browser.mouse('mousePressed', 600, 300);
+  for (let i = 1; i <= 10; i += 1)
+    await browser.mouse('mouseMoved', 600 + i * 10, 300 + i * 5, { button: 'none', buttons: 0 });
+  await pause(300);
+  const [{ follow }, view] = await browser.run(() => [seen, map.getView()]);
+  near(view.center.x, 0, 1);
+  near(view.center.y, -1500, 1);
+  assert.deepEqual(follow, [true]);
+});
+
 await check('the wheel zooms and keeps the place under the cursor', async () => {
   await openMap(START);
   await browser.run(() => map.ready);

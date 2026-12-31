@@ -79,6 +79,11 @@ export class Gestures {
   #move(event: PointerEvent): void {
     const before = this.#touches.get(event.pointerId);
     if (before === undefined) return;
+    // The button was let go outside of the page, or while the game had the mouse: that release never came here.
+    if (event.buttons === 0) {
+      this.#up(event);
+      return;
+    }
     const now = this.#placeOf(event);
     if (!this.#isDrag) {
       if (Math.hypot(now.left - this.#startedAt.left, now.top - this.#startedAt.top) < CLICK_PX) return;
