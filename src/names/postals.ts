@@ -44,7 +44,7 @@ export function findPostal(
   return { code, at: { x, y }, street: streetAt({ x, y }, roads, language) };
 }
 
-/** The code and the street of a place: "9131, Strawberry Ave". Empty far from each code. */
+/** The code and the street of a place: "9131, Strawberry Ave.". Empty far from each code. */
 export function plotText(codes: readonly PostalCode[], roads: RoadGraph, language: Language, place: Point): string {
   const postal = nearestPostal(codes, roads, language, place);
   if (postal === null || postal.distance > NEAR_M) return '';

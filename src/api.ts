@@ -66,7 +66,7 @@ export interface Turn {
   kind: TurnKind;
   /** The street after the turn, or an empty text. */
   street: string;
-  /** The turn as a sentence in the language of the map: "Turn left onto Alta St". */
+  /** The turn as a sentence in the language of the map: "Turn left onto Alta St." */
   instruction: string;
 }
 

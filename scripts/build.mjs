@@ -14,6 +14,7 @@ import { readGround } from '../src/data/ground-file.ts';
 import { readRoads } from '../src/routes/roads-file.ts';
 import { DATA_FILES, ROOT, hasData } from './data-files.mjs';
 import { nameFile } from './name-file.mjs';
+import { labelsWithFullStops, roadsWithFullStops } from './full-stops.mjs';
 import { placeStreetNames } from './street-names.mjs';
 import { digestOf } from './take-data.mjs';
 
@@ -44,9 +45,12 @@ for (const name of readdirSync(join(ROOT, 'data')).filter((file) => /\.(bin|json
   cpSync(join(ROOT, 'data', name), join(dist, 'data', name));
 }
 if (hasData()) {
-  const bytesOf = (name) => Uint8Array.from(readFileSync(join(ROOT, 'data', name))).buffer;
-  const labels = JSON.parse(readFileSync(join(ROOT, 'data', 'labels.json'), 'utf8'));
-  const names = placeStreetNames(labels, readGround(bytesOf('ground.bin')), readRoads(bytesOf('roads.bin')));
+  const read = (name) => readFileSync(join(ROOT, 'data', name));
+  const bufferOf = (bytes) => Uint8Array.from(bytes).buffer;
+  const roads = roadsWithFullStops(read('roads.bin'));
+  const labels = labelsWithFullStops(JSON.parse(read('labels.json')));
+  const names = placeStreetNames(labels, readGround(bufferOf(read('ground.bin'))), readRoads(bufferOf(roads)));
+  writeFileSync(join(dist, 'data', 'roads.bin'), roads);
   writeFileSync(join(dist, 'data', 'labels.json'), JSON.stringify(names));
 }
 cpSync(dist, join(resource, 'web'), { recursive: true });

@@ -80,7 +80,7 @@ Give the same element as `icon` each time when a marker only moves. A new elemen
 | `points`         | The line.                                     |
 | `nextTurn`       | `{ at, distance, kind, street, instruction }` |
 
-In `nextTurn`, `at` is the place of the turn, `distance` the metres to it and `street` the street after the turn. `street` is empty when that road has no name.
+In `nextTurn`, `at` is the place of the turn, `distance` the metres to it and `street` the street after the turn. `street` is empty when that road has no name. The game itself writes these names without a full stop, `Strawberry Ave` and not `Strawberry Ave.`, so take that into account when you compare them.
 
 `kind` is `left`, `right`, `slight-left`, `slight-right`, `back`, `exit`, `merge` or `arrive`. `instruction` is the turn as a sentence in the language of the map.
 

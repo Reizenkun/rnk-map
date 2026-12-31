@@ -80,7 +80,7 @@ Nodes and edges are whole numbers of variable length: seven bits in a byte, the 
 ```
 
 - `places`: the names of cities, districts, waters and so on. `kind` is `city`, `town`, `district`, `nature`, `water` or `place`. The name comes at the zoom `zoom` and goes at the zoom `until`.
-- `streets`: the names of the streets.
+- `streets`: the names of the streets. The build adds the full stop of a shortened word here and in `roads.bin`: `Ave.`, `St.`, `Mt.`.
 - `spots`: where a street can carry its name: the index in `streets`, x, y, the slant in degrees, the zoom where it comes, the class of the road as above, and the width of the drawn road in metres. A name does not grow wider than its road. The build finds a straight piece of the drawn road near the spot, puts the name into the middle of it, measures the width there and writes both into the file of the release. A name without room is left out: see `scripts/street-names.mjs`.
 
 ## postals.json

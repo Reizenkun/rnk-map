@@ -7,6 +7,7 @@
 - A search field in the resource: type a postal code, and the map goes there and sets the waypoint.
 - Names grow with the zoom. A street name is up to 2.2 times as large as before when you are near, but never wider than its road.
 - Street names stand in the middle of the road, on a straight piece of it and beside the crossings. Tram rails count as a part of the street.
+- Shortened words in the English street names have their full stop: `Strawberry Ave.`. The game writes them without it. A language file of your own needs the new names on its left side: `npm run language -- <code>` changes them and keeps your translations.
 - The names of districts are in capitals with a colour of their own, `--rnk-map-name-district`. They go when the map is so near that it shows only a few streets.
 
 If you keep your own `config.lua`, add the line `Config.Postals = 'hover'`. If you copied the files of the library into your own resource, take all of them again, with the new `data/postals.json`.
