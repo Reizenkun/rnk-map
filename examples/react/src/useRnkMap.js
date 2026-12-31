@@ -2,15 +2,16 @@
 import { useEffect, useRef, useState } from 'react';
 
 // In the game the library comes from the resource rnk-map. `npm run dev` takes another address: see .env.development
-const LIBRARY = import.meta.env.VITE_RNK_MAP ?? 'https://cfx-nui-rnk-map/web/';
+// Without Vite there is no `import.meta.env`.
+const LIBRARY = import.meta.env?.VITE_RNK_MAP ?? 'https://cfx-nui-rnk-map/web/';
 
 let library = null;
 
 /** Loads the library with its style sheet, once for the whole page. */
 function loadLibrary() {
   library ??= Promise.all([
-    // The comment tells Vite to leave the address alone.
-    import(/* @vite-ignore */ new URL(`${LIBRARY}rnk-map.js`, location.href).href),
+    // The comments tell Vite and webpack to leave the address alone.
+    import(/* @vite-ignore */ /* webpackIgnore: true */ new URL(`${LIBRARY}rnk-map.js`, location.href).href),
     new Promise((resolve, reject) => {
       const style = document.createElement('link');
       style.rel = 'stylesheet';
