@@ -1,0 +1,106 @@
+/** The public types of RNK Map. */
+
+/** A place in the world of the game, in metres: the same numbers that `GetEntityCoords` gives. */
+export interface Point {
+  x: number;
+  y: number;
+  /** The height. Only the search for the nearest road reads it, to tell a bridge from the road below. */
+  z?: number;
+}
+
+export type Theme = 'light' | 'dark';
+
+export interface MapOptions {
+  /** The folder that holds `ground.bin`, `labels.json` and `roads.bin`. Default: the folder `data` beside the library. */
+  dataUrl?: string;
+  /** The first view. Default: the whole island. */
+  center?: Point;
+  zoom?: number;
+  /** Default: `dark`. */
+  theme?: Theme;
+  /** `en`, `ru`, or the code of a language file `names.<code>.json` in the data folder. Default: `en`. */
+  language?: string;
+}
+
+export interface Marker extends Point {
+  /** The address of an image, or an element of your own. Default: a pin. */
+  icon?: string | HTMLElement;
+  /** A text under the marker. It is shown as plain text, never as HTML. */
+  label?: string;
+  /** The colour of the default pin, as in CSS. */
+  color?: string;
+}
+
+export interface Player extends Point {
+  /** Degrees counter-clockwise from north, as `GetEntityHeading` gives them. Without it the player is a dot. */
+  heading?: number;
+}
+
+export type TurnKind = 'left' | 'right' | 'slight-left' | 'slight-right' | 'back' | 'exit' | 'merge' | 'arrive';
+
+export interface Turn {
+  at: Point;
+  /** Metres to the turn. */
+  distance: number;
+  /** `exit` leaves a motorway, `merge` enters one, `back` is a U-turn, `arrive` is the end of the route. */
+  kind: TurnKind;
+  /** The street after the turn, or an empty text. */
+  street: string;
+  /** The turn as a sentence in the language of the map: "Turn left onto Alta St". */
+  instruction: string;
+}
+
+export interface Route {
+  /** Metres by road. */
+  distance: number;
+  /** Seconds at the usual speed of each kind of road. */
+  duration: number;
+  /** The line of the route. */
+  points: Point[];
+  nextTurn: Turn;
+}
+
+/** What is left of the way to the target of `navigateTo`. */
+export interface Progress {
+  distance: number;
+  duration: number;
+  nextTurn: Turn;
+  /** The player is there. The route is gone from the map, and no further progress follows. */
+  arrived: boolean;
+}
+
+export interface MapView {
+  /** Settles when the first picture is on the screen, or when `destroy` was called. Fails when a file or WebGL2 is missing. */
+  readonly ready: Promise<void>;
+  getView(): { center: Point; zoom: number };
+  /** Glides to a place. Zoom 4 shows 3 metres in a pixel, and each step shows half as many. Ends `setFollow`. */
+  setView(center: Point, zoom?: number): void;
+  /** Glides to the view that shows all points. Ends `setFollow`. */
+  fitBounds(points: readonly Point[]): void;
+  /** Adds the marker, or changes the one with the same id. `null` removes it. */
+  setMarker(id: string, marker: Marker | null): void;
+  /** Call it with each new position. The arrow glides from one to the next. `null` removes the player. */
+  setPlayer(player: Player | null): void;
+  /** Keeps the player in the middle, until the user drags the map. */
+  setFollow(enabled: boolean): void;
+  /** The fastest way by road, or `null` when no road leads there. It changes nothing on the map. */
+  findRoute(from: Point, to: Point): Promise<Route | null>;
+  /** Shows a route that stays as it is. `null` removes it. Ends `navigateTo`. */
+  setRoute(route: Pick<Route, 'points'> | null): void;
+  /**
+   * Leads the player to a place: the route gets shorter on the way, and a new one is found when the player leaves it.
+   * Needs a player. Answers the first route, or `null` when no road leads there. `navigateTo(null)` ends it.
+   */
+  navigateTo(target: Point | null): Promise<Route | null>;
+  /** Reads the colours again too: call it after a change of the CSS variables. */
+  setTheme(theme: Theme): void;
+  setLanguage(language: string): Promise<void>;
+  /** A click on the map, but not on a marker. Each `on` function answers a function that removes the handler. */
+  onClick(handler: (point: Point) => void): () => void;
+  onMarkerClick(handler: (id: string) => void): () => void;
+  /** Tells when `setFollow` starts or ends, also when a drag ends it. */
+  onFollowChange(handler: (enabled: boolean) => void): () => void;
+  onProgress(handler: (progress: Progress) => void): () => void;
+  /** Removes the map and gives the video memory back. You can call it at any time and more than once. */
+  destroy(): void;
+}

@@ -1,0 +1,244 @@
+/*
+ * RNK Map. The first two rules hold every colour as a variable: the light theme, then what the dark theme changes.
+ * Set a variable on the element of your map to change it. `:where()` keeps the rules weak, so any rule of yours wins.
+ */
+:where(.rnk-map) {
+  position: relative;
+  --rnk-map-font: 'Segoe UI', system-ui, sans-serif;
+
+  /* Water, from the deep sea to the shore. */
+  --rnk-map-sea-deep: #8abfe0;
+  --rnk-map-sea-middle: #9acbe8;
+  --rnk-map-sea: #acd7ef;
+  --rnk-map-sea-shore: #bce0f3;
+
+  /* Land. The hills lie over the other colours, so theirs are nearly transparent. */
+  --rnk-map-land: #e2ebd0;
+  --rnk-map-city: #f1efea;
+  --rnk-map-sand: #f3ecd9;
+  --rnk-map-dirt: #ebe5d6;
+  --rnk-map-rock: #e4dfd2;
+  --rnk-map-marsh: #d3e3c8;
+  --rnk-map-wood: #cadfb6;
+  --rnk-map-park: #c3e2ab;
+  --rnk-map-hill-low: rgba(122, 110, 78, 0.09);
+  --rnk-map-hill-high: rgba(122, 110, 78, 0.1);
+
+  /* What stands on it. A shade is the colour of a road or a rail under a bridge. */
+  --rnk-map-building: #d9d3c7;
+  --rnk-map-road-small: #ffffff;
+  --rnk-map-road: #f8d271;
+  --rnk-map-road-shade: #e3b957;
+  --rnk-map-rail: #aba7a1;
+  --rnk-map-rail-shade: #8f8b85;
+
+  /* Names, and the light around their letters. */
+  --rnk-map-name: #4b4a46;
+  --rnk-map-name-road: #6a665d;
+  --rnk-map-name-water: #3f7fa8;
+  --rnk-map-name-nature: #5d7a4a;
+  --rnk-map-name-halo: rgba(255, 255, 255, 0.92);
+
+  --rnk-map-route: #2f7bf6;
+  --rnk-map-route-edge: #1b57bd;
+  --rnk-map-player: #0a84ff;
+  --rnk-map-pin: #e5484d;
+}
+
+:where(.rnk-map[data-rnk-theme='dark']) {
+  --rnk-map-sea-deep: #14283b;
+  --rnk-map-sea-middle: #193349;
+  --rnk-map-sea: #1f3f59;
+  --rnk-map-sea-shore: #264a66;
+
+  --rnk-map-land: #1f2829;
+  --rnk-map-city: #20242b;
+  --rnk-map-sand: #2a2a27;
+  --rnk-map-dirt: #252826;
+  --rnk-map-rock: #272b2d;
+  --rnk-map-marsh: #1d2a29;
+  --rnk-map-wood: #1d2c29;
+  --rnk-map-park: #1f302b;
+  --rnk-map-hill-low: rgba(255, 246, 220, 0.02);
+  --rnk-map-hill-high: rgba(255, 246, 220, 0.025);
+
+  --rnk-map-building: #333a46;
+  --rnk-map-road-small: #4e5663;
+  --rnk-map-road: #8f8465;
+  --rnk-map-road-shade: #6d6550;
+  --rnk-map-rail: #a0a2a6;
+  --rnk-map-rail-shade: #6c6e74;
+
+  --rnk-map-name: #d5d8de;
+  --rnk-map-name-road: #b4b8c1;
+  --rnk-map-name-water: #7fb0d8;
+  --rnk-map-name-nature: #9dbb93;
+  --rnk-map-name-halo: rgba(20, 23, 29, 0.88);
+
+  --rnk-map-route: #4c93ff;
+  --rnk-map-route-edge: #1d4da0;
+}
+
+/* The box of `createMap`. */
+.rnk-map-box {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  contain: strict;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rnk-map-box.rnk-map-dragged,
+.rnk-map-dragged .rnk-map-marker {
+  cursor: grabbing;
+}
+
+.rnk-map-ground,
+.rnk-map-names,
+.rnk-map-markers {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* The sea is there before the first picture. */
+.rnk-map-ground {
+  width: 100%;
+  height: 100%;
+  background: var(--rnk-map-sea-deep);
+}
+
+.rnk-map-ground canvas {
+  display: block;
+}
+
+.rnk-map-names {
+  font-family: var(--rnk-map-font);
+  pointer-events: none;
+}
+
+/* Each name is a layer of its own: a move then paints nothing. */
+.rnk-map-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform, opacity;
+}
+
+/* 1 px and not 0: an older Chromium paints nothing of an empty `<svg>`. */
+.rnk-map-name svg {
+  display: block;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+}
+
+.rnk-map-name text {
+  fill: var(--rnk-map-name);
+  stroke: var(--rnk-map-name-halo);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.rnk-map-name-road text {
+  fill: var(--rnk-map-name-road);
+  stroke-width: 2.6px;
+}
+
+.rnk-map-name-water text {
+  fill: var(--rnk-map-name-water);
+  stroke: none;
+  font-style: italic;
+}
+
+.rnk-map-name-nature text {
+  fill: var(--rnk-map-name-nature);
+}
+
+/* A marker is a point. Its picture stands in the middle of it, and the text hangs under the picture. */
+.rnk-map-marker,
+.rnk-map-player {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.rnk-map-marker {
+  cursor: pointer;
+}
+
+.rnk-map-marker-body {
+  position: relative;
+  flex: none;
+}
+
+.rnk-map-marker-body img,
+.rnk-map-player svg {
+  display: block;
+  flex: none;
+}
+
+/* The foot of the pin is on the point. */
+.rnk-map-pin {
+  display: block;
+  margin-bottom: 36px;
+  fill: var(--rnk-map-pin);
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 1;
+  overflow: visible;
+}
+
+.rnk-map-pin circle {
+  fill: #fff;
+  stroke: none;
+}
+
+.rnk-map-label {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  font: 600 12px/1.3 var(--rnk-map-font);
+  white-space: nowrap;
+  color: var(--rnk-map-name);
+  text-shadow:
+    0 0 2px var(--rnk-map-name-halo),
+    0 0 2px var(--rnk-map-name-halo),
+    0 0 3px var(--rnk-map-name-halo),
+    0 0 3px var(--rnk-map-name-halo);
+  transform: translateX(-50%);
+}
+
+.rnk-map-pin + .rnk-map-label {
+  top: 50%;
+}
+
+.rnk-map-player {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.rnk-map-player svg {
+  fill: var(--rnk-map-player);
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+
+/* An arrow with a heading, a dot without one. */
+.rnk-map-player-dot path,
+.rnk-map-player:not(.rnk-map-player-dot) circle {
+  display: none;
+}

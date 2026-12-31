@@ -1,0 +1,253 @@
+/**
+ * The drawing of the world for one map: the canvas with the ground and the route, and the names over it. The canvas stands
+ * still in the page, and each view is drawn anew. Nothing runs while the view rests.
+ */
+import type { MapFiles } from '../data/files.ts';
+import type { GroundMesh } from '../data/ground-file.ts';
+import type { NameData } from '../data/name-files.ts';
+import { readColours } from '../ground/colours.ts';
+import { Renderer } from '../ground/renderer.ts';
+import { NameChoice, namesOf } from '../names/choice.ts';
+import type { Language } from '../names/language.ts';
+import { NameLayer } from '../names/name-layer.ts';
+import type { Line } from '../routes/route-line.ts';
+import { isSameView, type View } from './view.ts';
+
+/** The view rests when it has not changed for this many milliseconds. */
+const REST_MS = 130;
+/** The renderer smooths the edges itself, and an opaque canvas needs no mixing with the page. */
+const CONTEXT: WebGLContextAttributes = { alpha: false, antialias: false, depth: false, stencil: false };
+
+export interface DrawingOptions {
+  /** The elements for the canvas and for the names. The names come over the canvas. */
+  readonly ground: HTMLElement;
+  readonly names: HTMLElement;
+  readonly files: MapFiles;
+  readonly language: Promise<Language>;
+  /** Once: the first picture is there, or it cannot be drawn. */
+  onSettled(error: Error | null): void;
+}
+
+/** What holds video memory. */
+interface Surface {
+  readonly canvas: HTMLCanvasElement;
+  readonly gl: WebGL2RenderingContext;
+  readonly renderer: Renderer;
+  /** Removes the listeners. */
+  readonly listeners: AbortController;
+}
+
+export class Drawing {
+  readonly #options: DrawingOptions;
+  readonly #nameLayer: NameLayer;
+  #view: View | null = null;
+  #surface: Surface | null = null;
+  #route: Pick<Line, 'x' | 'y'> = { x: [], y: [] };
+  #isRouteNew = false;
+  /** The language of `setLanguage`, `null` before its first call. */
+  #language: Language | null = null;
+  #nameData: NameData | null = null;
+  #names: NameChoice | null = null;
+  #state: 'waiting' | 'reading' | 'open' | 'over' = 'waiting';
+  #isSettled = false;
+  #isAtRest = true;
+  #restTimer: ReturnType<typeof setTimeout> | undefined;
+  #frameId = 0;
+
+  constructor(options: DrawingOptions) {
+    this.#options = options;
+    this.#nameLayer = new NameLayer(options.names);
+    if (!options.ground.isConnected) return;
+    // Without the style sheet the box of the map has no size, so no view would come and bring the error to light.
+    try {
+      readColours(options.ground);
+    } catch (error) {
+      this.#fail(error);
+    }
+  }
+
+  /** Whether a picture is on the screen. */
+  get isOpen(): boolean {
+    return this.#surface !== null;
+  }
+
+  /** Draws a view at once, when it or the route is new. An empty box, as that of a hidden page, keeps the last picture. */
+  place(view: View): void {
+    if (view.width === 0 || view.height === 0) return;
+    const isSame = this.#view !== null && isSameView(view, this.#view);
+    if (isSame && !this.#isRouteNew) return;
+    if (!isSame) this.#view = view;
+    if (this.#state === 'waiting') void this.#open();
+    if (this.#surface === null) return;
+    if (isSame) {
+      this.#drawGround();
+      return;
+    }
+    this.#isAtRest = false;
+    clearTimeout(this.#restTimer);
+    this.#restTimer = setTimeout(() => {
+      this.#isAtRest = true;
+      this.#drawNames();
+    }, REST_MS);
+    this.#drawGround();
+    this.#drawNames();
+  }
+
+  /** The line of the route from the next `place` on. */
+  setRoute(route: Pick<Line, 'x' | 'y'>): void {
+    this.#route = route;
+    this.#isRouteNew = true;
+  }
+
+  setLanguage(language: Language): void {
+    this.#language = language;
+    if (this.#nameData === null) return;
+    const family = getComputedStyle(this.#options.names).fontFamily;
+    const context = document.createElement('canvas').getContext('2d')!;
+    const measure = (font: string, text: string): number => {
+      context.font = `${font} ${family}`;
+      return context.measureText(text).width;
+    };
+    this.#names = new NameChoice(namesOf(this.#nameData, language, measure));
+    this.#drawNames();
+  }
+
+  /** Reads the colours from the styles again. */
+  repaint(): void {
+    if (this.#surface === null) return;
+    this.#surface.renderer.setColours(readColours(this.#options.ground));
+    this.#drawGround();
+  }
+
+  /** Gives the video memory back. A file that comes later changes nothing. */
+  destroy(): void {
+    this.#state = 'over';
+    this.#close();
+    this.#options.names.replaceChildren();
+  }
+
+  async #open(): Promise<void> {
+    this.#state = 'reading';
+    const { files } = this.#options;
+    try {
+      const [mesh, names, language] = await Promise.all([files.ground(), files.names(), this.#options.language]);
+      if (this.#isOver()) return;
+      this.#surface = this.#createSurface(mesh);
+      this.#state = 'open';
+      this.#isRouteNew = true;
+      this.#drawGround();
+      // After a lost context the names are still there.
+      if (this.#nameData === null) {
+        this.#nameData = names;
+        this.setLanguage(this.#language ?? language);
+      }
+      this.#settle(null);
+    } catch (error) {
+      if (this.#isOver()) return;
+      this.#fail(error);
+    }
+  }
+
+  /** Before the first picture a failure is final. After a lost context the next move tries again. */
+  #fail(error: unknown): void {
+    this.#state = this.#isSettled ? 'waiting' : 'over';
+    this.#settle(error instanceof Error ? error : new Error(String(error)));
+  }
+
+  /** `destroy` can come while a file is on its way. */
+  #isOver(): boolean {
+    return this.#state === 'over';
+  }
+
+  #settle(error: Error | null): void {
+    if (this.#isSettled) return;
+    this.#isSettled = true;
+    this.#options.onSettled(error);
+  }
+
+  #createSurface(mesh: GroundMesh): Surface {
+    const colours = readColours(this.#options.ground);
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2', CONTEXT);
+    if (gl === null) {
+      throw new Error('RNK Map needs WebGL2, and this browser has none. Check that hardware acceleration is on');
+    }
+    let renderer: Renderer;
+    try {
+      renderer = new Renderer(gl, mesh, colours);
+    } catch (error) {
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      throw error;
+    }
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    // A context that the graphics card lost comes back only when the event has no default. It comes back empty.
+    canvas.addEventListener('webglcontextlost', (event) => event.preventDefault(), { signal });
+    canvas.addEventListener(
+      'webglcontextrestored',
+      () => {
+        this.#close();
+        void this.#open();
+      },
+      { signal },
+    );
+    this.#watchPixelRatio(signal);
+    this.#options.ground.append(canvas);
+    return { canvas, gl, renderer, listeners };
+  }
+
+  /** The window moved to a screen of another density, or the zoom of the page changed. A query matches one value only. */
+  #watchPixelRatio(signal: AbortSignal): void {
+    const query = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+    const follow = (): void => {
+      this.#drawGround();
+      this.#drawNames();
+      this.#watchPixelRatio(signal);
+    };
+    query.addEventListener('change', follow, { once: true, signal });
+  }
+
+  #close(): void {
+    clearTimeout(this.#restTimer);
+    cancelAnimationFrame(this.#frameId);
+    this.#frameId = 0;
+    this.#isAtRest = true;
+    if (this.#surface === null) return;
+    const { canvas, gl, listeners } = this.#surface;
+    this.#surface = null;
+    listeners.abort();
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    canvas.remove();
+  }
+
+  #drawGround(): void {
+    if (this.#surface === null || this.#view === null) return;
+    const { canvas, renderer } = this.#surface;
+    const pixelRatio = devicePixelRatio;
+    const width = Math.max(1, Math.round(this.#view.width * pixelRatio));
+    const height = Math.max(1, Math.round(this.#view.height * pixelRatio));
+    // A canvas that is given a size, even its own, takes new memory.
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      canvas.style.width = `${width / pixelRatio}px`;
+      canvas.style.height = `${height / pixelRatio}px`;
+    }
+    if (this.#isRouteNew) renderer.setRoute(this.#route.x, this.#route.y);
+    this.#isRouteNew = false;
+    renderer.draw({ view: this.#view, width, height, pixelRatio });
+  }
+
+  /** Draws the names over the present picture. A fade asks for the next frame, and the canvas keeps its picture. */
+  #drawNames(): void {
+    if (this.#names === null || this.#view === null || this.#surface === null) return;
+    this.#names.follow(this.#view, this.#isAtRest);
+    this.#nameLayer.draw(this.#view, this.#names.shown, this.#isAtRest);
+    if (!this.#names.isFading || this.#frameId !== 0) return;
+    this.#frameId = requestAnimationFrame((nowMs) => {
+      this.#frameId = 0;
+      this.#names?.step(nowMs);
+      this.#drawNames();
+    });
+  }
+}
