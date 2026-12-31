@@ -9,13 +9,14 @@ Config.Command = 'map'
 -- The key for the same. Each player can change it in the settings of the game. false: no key.
 Config.Key = 'F7'
 
--- 'en', 'ru', or the code of your own language file in web/data (see docs/language.md)
+-- 'en', 'ru', or the code of your own language file in web/data:
+-- https://github.com/Reizenkun/rnk-map/blob/main/docs/language.md
 Config.Language = 'en'
 
 -- 'dark' or 'light'
 Config.Theme = 'dark'
 
--- The zoom when the map opens: 2 shows a county, 4 a district, 6 a crossing
+-- The zoom when the map opens: 2 shows the island, 4 the centre of the city, 6 some streets
 Config.Zoom = 4.5
 
 -- A click on the map sets the waypoint of the game.

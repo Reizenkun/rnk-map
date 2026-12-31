@@ -1,4 +1,4 @@
-/* The page around the map. The colours of the map itself are variables: see docs/colours.md. */
+/* The page around the map. The colours of the map itself are variables in rnk-map.css. */
 :root {
   --ground: rgba(24, 27, 33, 0.94);
   --edge: rgba(255, 255, 255, 0.1);

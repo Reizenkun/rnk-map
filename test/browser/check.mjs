@@ -285,6 +285,47 @@ await check('the way to a place gets shorter, and the end of it is told once', a
   assert.equal(progress.at(-1).arrived, true);
 });
 
+await check('the layer for Leaflet fits maps of any scale, also after a drag and a zoom', async () => {
+  await browser.goto(`${address}/examples/leaflet/index.html`);
+  const distances = await browser.run(async () => {
+    const { createLeafletLayer } = await import('/dist/rnk-map-leaflet.js');
+    const { places } = await (await fetch('/dist/data/labels.json')).json();
+    const city = places.find(({ kind }) => kind === 'city');
+    const own = { ...L.CRS.Simple, transformation: new L.Transformation(0.02072, 117.3, -0.0205, 172.8) };
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const found = [];
+    for (const [crs, zoom] of [
+      [L.CRS.Simple, -4],
+      [L.extend({}, L.CRS.Simple, own), 2],
+    ]) {
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:20px 90px 60px 30px;z-index:9999';
+      document.body.append(box);
+      const leaflet = L.map(box, { crs, minZoom: -5, maxZoom: 5 }).setView([city.y + 700, city.x - 900], zoom);
+      const layer = createLeafletLayer(L).addTo(leaflet);
+      await layer.ready;
+      // How far the name of the city is from the place where Leaflet would put a marker.
+      const measure = async () => {
+        await pause(400);
+        const name = [...box.querySelectorAll('.rnk-map-name')].find(({ textContent }) => textContent === city.text[0]);
+        const [at, corner] = [name.getBoundingClientRect(), box.getBoundingClientRect()];
+        const wanted = leaflet.latLngToContainerPoint([city.y, city.x]);
+        found.push(Math.hypot(at.left - corner.left - wanted.x, at.top - corner.top - wanted.y));
+      };
+      await measure();
+      leaflet.panBy([130, 70], { animate: false });
+      await measure();
+      leaflet.setZoomAround([city.y, city.x + 300], zoom + 1);
+      await measure();
+      leaflet.remove();
+      box.remove();
+    }
+    return found;
+  });
+  assert.equal(distances.length, 6);
+  for (const distance of distances) near(distance, 0, 1);
+});
+
 const error = () => document.querySelector('.rnk-map-error')?.textContent ?? '';
 const failed = () => browser.run(() => map.ready.then(() => 'ready').catch(({ message }) => message));
 

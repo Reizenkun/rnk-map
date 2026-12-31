@@ -46,7 +46,7 @@ export function readNames(file: unknown): NameData {
 
 /** A language of your own: docs/language.md. */
 export interface LanguageFile {
-  /** The texts of the turns, as `WORDS` in names/words.ts. A missing one stays English. */
+  /** The texts of the turns, as `ENGLISH` in names/language.ts. A missing one stays English. */
   readonly turns: Readonly<Record<string, string>>;
   /** The translation of each English name. A missing or empty one stays English. */
   readonly names: Readonly<Record<string, string>>;
