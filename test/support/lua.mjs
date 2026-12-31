@@ -6,7 +6,7 @@ import fengari from 'fengari';
 const { lua, lauxlib, lualib, to_luastring: toLua, to_jsstring: toText } = fengari;
 export const read = (...path) => readFileSync(join(import.meta.dirname, '..', '..', ...path), 'utf8');
 
-const RESOURCE = ['config', 'categories', 'blips', 'client'].map((name) => {
+const RESOURCE = ['config', 'categories', 'blips', 'markers', 'client'].map((name) => {
   return ['resource', 'rnk-map', `${name}.lua`];
 });
 export const PAGE_LOADED = 'Game.callbacks.ready({}, function() end)';

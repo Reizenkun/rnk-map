@@ -261,6 +261,8 @@ await check('the search takes a postal code, goes there and sets the waypoint', 
     player: { x: 215, y: -810 },
     waypoint: false,
     blips: [],
+    markers: [],
+    changedPostals: [{ code: 'LS-12', x: 250, y: -800 }],
   };
   await browser.run((data) => window.postMessage(data), { ...message, postals: 'hover', clickSetsWaypoint: false });
   await waitFor(isDrawn);
@@ -284,6 +286,8 @@ async function openPage(places, shown = places.length) {
     player,
     waypoint: false,
     blips: places,
+    markers: [],
+    changedPostals: [],
   });
   await waitFor(isDrawn);
   await waitFor((count) => document.querySelectorAll('.rnk-map-marker').length === count, shown);

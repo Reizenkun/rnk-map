@@ -15,6 +15,7 @@ Game = {
     -- By the handle: { sprite = ..., x = ..., y = ..., colour = ..., alpha = ..., display = ..., type = ... }
     blips = {},
     texts = {}, -- the texts of the game by their key
+    caller = 'other', -- the resource that calls an export
     printed = {}, -- the lines in the console
     disabled = {}, -- the controls that are off in this frame
     ped = { x = 10.0, y = 20.0, z = 30.0, heading = 90.0 },
@@ -82,6 +83,7 @@ function RegisterCommand(name, handler) Game.commands[name] = handler end
 function RegisterKeyMapping(command, _, _, key) Game.key = command .. ' ' .. key end
 function IsWaypointActive() return Game.waypoint ~= nil end
 function RequestStreamedTextureDict() end
+function GetInvokingResource() return Game.caller end
 function GetLabelText(key) return Game.texts[key] or 'NULL' end
 
 -- The waypoint is the blip 8. The other ones come in the order of their handles.
@@ -131,4 +133,13 @@ function AddEventHandler(name, handler)
     handlers[name] = handlers[name] or {}
     table.insert(handlers[name], handler)
 end
-function exports(name, handler) Game.exports[name] = handler end
+exports = setmetatable({}, {
+    __call = function(_, name, handler) Game.exports[name] = handler end,
+    __index = function()
+        return setmetatable({}, {
+            __index = function(_, name)
+                return function(_, ...) return Game.exports[name](...) end
+            end
+        })
+    end
+})

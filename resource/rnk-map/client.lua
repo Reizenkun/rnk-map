@@ -116,7 +116,9 @@ local function showPage()
         clickSetsWaypoint = Config.ClickSetsWaypoint,
         player = player,
         waypoint = waypoint or false,
-        blips = Blips.readAll()
+        blips = Blips.readAll(),
+        markers = Markers.all(),
+        changedPostals = Markers.postals()
     })
     CreateThread(function()
         updateLoop(player, mine)
@@ -147,6 +149,10 @@ local function close()
         holdPauseMenu()
     end
     TriggerEvent('rnk-map:closed')
+end
+
+function IsMapOpen()
+    return isOpen
 end
 
 -- Not over the pause menu, and not while another resource uses the mouse.
@@ -203,6 +209,11 @@ RegisterNUICallback('setWaypoint', function(data, answer)
     answer('ok')
 end)
 
+RegisterNUICallback('clickMarker', function(data, answer)
+    Markers.click(data.name)
+    answer('ok')
+end)
+
 RegisterNUICallback('clearWaypoint', function(_, answer)
     if isOpen then
         clearWaypoint()
@@ -230,9 +241,7 @@ end
 
 exports('Open', open)
 exports('Close', close)
-exports('IsOpen', function()
-    return isOpen
-end)
+exports('IsOpen', IsMapOpen)
 exports('SetWaypoint', setWaypoint)
 exports('ClearWaypoint', clearWaypoint)
 

@@ -77,8 +77,8 @@ test('the blips are not read while the map is closed or when the server does not
   assert.equal(closed('return Game.reads'), '0');
 
   const off = start({ config: 'Config.Blips = false' });
-  off(`${SHOPS} Game.exports.Open() Game.pass(3000)`);
-  assert.equal(off("local m = Game.last('open') return Game.reads, #m.blips"), 'nil 0');
+  off(`${SHOPS} Game.exports.SetMarker('a', { x = 1, y = 2 }) Game.exports.Open() Game.pass(3000)`);
+  assert.equal(off("local m = Game.last('open') return Game.reads, #m.blips, #m.markers"), 'nil 0 1');
 });
 
 test('a script can tell the name, the category and the radius of its blip', () => {
@@ -121,4 +121,41 @@ test('each icon is in one group only', () => {
   const sprites = lists.flatMap(([, list]) => list.split(',').map(Number));
   assert.ok(sprites.length > 100);
   assert.equal(new Set(sprites).size, sprites.length);
+});
+
+test('markers and codes of other resources hold with the map closed, and two resources can use one id', () => {
+  const run = start();
+  run(`${LIST}
+    Game.caller = 'jobs' Game.exports.SetMarker('a', { x = 1, y = 2, label = 'Job', sprite = 60, category = 'Jobs' })
+    Game.exports.SetPostal('0101', 5, 6)
+    Game.caller = 'shops' Game.exports.SetMarker('a', { x = 3, y = 4, color = '#fff' })
+    Game.exports.SetPostal('0101', 7, 8) Game.exports.RemovePostal(1000)
+    Game.exports.Open()`);
+  assert.equal(
+    run("return list(Game.last('open').markers)"),
+    'marker:jobs:a 60 1.0,2.0 nil Jobs Job; marker:shops:a nil 3.0,4.0 #fff other nil',
+  );
+  const codes = `
+    local texts = {}
+    for _, p in ipairs(codes) do texts[#texts + 1] = ('%s %s %s %s'):format(p.code, p.x, p.removed, p.original) end
+    return table.concat(texts, '; ')`;
+  assert.equal(run(`local codes = Game.last('open').changedPostals ${codes}`), '0101 7.0 false nil; 1000 nil true nil');
+
+  // The end of a resource takes only its own things away, and the code goes back to the change before.
+  run("Game.fire('onResourceStop', 'shops')");
+  assert.equal(run("return table.concat(Game.last('markers').remove, ' ')"), 'marker:shops:a');
+  assert.equal(run(`local codes = Game.last('postals').postals ${codes}`), '1000 nil nil true; 0101 5.0 false nil');
+  run("Game.caller = 'jobs' Game.exports.RemoveMarker('a')");
+  assert.equal(run("return Game.last('markers').remove[1]"), 'marker:jobs:a');
+});
+
+test('a click on a marker of another resource tells its id and its resource, and one on a blip tells nothing', () => {
+  const run = start({ config: 'Config.ClickSetsWaypoint = false' });
+  run(`Game.caller = 'jobs' Game.exports.SetMarker('a', { x = 1, y = 2 }) Game.exports.Open()
+    Game.callbacks.clickMarker({ name = 'marker:jobs:a' }, function() end)
+    Game.callbacks.clickMarker({ name = 'blip:100' }, function() end)`);
+  assert.equal(
+    run('local e = Game.events[1] return #Game.events, e.name, e[1], e[2]'),
+    '1 rnk-map:markerClicked a jobs',
+  );
 });

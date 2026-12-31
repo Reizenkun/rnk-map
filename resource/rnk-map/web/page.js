@@ -90,7 +90,8 @@ function open(message) {
   map.onFollowChange((isFollowing) => byId('follow').setAttribute('aria-pressed', isFollowing));
   map.onProgress(showProgress);
   search.use(hasPostals ? map : null, texts);
-  places.use(map, texts, Object.values(message.blips));
+  changePostals(message.changedPostals);
+  places.use(map, texts, [...Object.values(message.blips), ...Object.values(message.markers)]);
   if (clickSetsWaypoint) map.onClick(({ x, y }) => post('setWaypoint', { x, y }));
   map.onMarkerClick(clickPlace);
   map.setPlayer(player);
@@ -127,10 +128,20 @@ async function showWaypoint(place) {
   card.hidden = false;
 }
 
-/** A click on a blip. The pin of the waypoint has no place in the list. */
+/** A click on a blip or on a marker of another resource. The pin of the waypoint has no place in the list. */
 function clickPlace(name) {
   const place = places.get(name);
-  if (place !== undefined && clickSetsWaypoint) post('setWaypoint', { x: place.x, y: place.y });
+  if (place === undefined) return;
+  if (name.startsWith('marker:')) post('clickMarker', { name });
+  if (clickSetsWaypoint) post('setWaypoint', { x: place.x, y: place.y });
+}
+
+/** The codes that other resources have added, moved or removed. `original`: the code is as in the file again. */
+function changePostals(codes) {
+  for (const { code, x, y, original } of Object.values(codes)) {
+    if (original) map.setPostal(code);
+    else map.setPostal(code, x === undefined ? null : { x, y });
+  }
 }
 
 /** Goes to the code that the player looked for and sets the waypoint there. `null`: the player emptied the field. */
@@ -177,6 +188,7 @@ const actions = {
   player: ({ player }) => map?.setPlayer(player),
   waypoint: ({ waypoint: place }) => map && showWaypoint(place),
   markers: (change) => map && places.change(change),
+  postals: ({ postals }) => map && changePostals(postals),
 };
 window.addEventListener('message', ({ data }) => actions[data.action]?.(data));
 
@@ -213,7 +225,7 @@ const isBrowser = typeof GetParentResourceName !== 'function';
 
 function answerInBrowser(name, data) {
   if (name === 'close') close();
-  else showWaypoint(name === 'setWaypoint' && data);
+  else if (name !== 'clickMarker') showWaypoint(name === 'setWaypoint' && data);
 }
 
 if (!isBrowser) void tellReady();
@@ -230,5 +242,7 @@ else {
     blips: SAMPLES.map(([sprite, color, label, x, y, category, radius], i) => {
       return { id: `blip:${i}`, sprite, color, label, x, y, category, radius };
     }),
+    markers: [],
+    changedPostals: [],
   });
 }

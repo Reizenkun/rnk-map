@@ -11,6 +11,7 @@ client_scripts {
     'config.lua',
     'categories.lua',
     'blips.lua',
+    'markers.lua',
     'client.lua'
 }
 
