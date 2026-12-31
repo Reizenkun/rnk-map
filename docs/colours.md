@@ -31,7 +31,6 @@ To change a colour in one theme only:
 | `--rnk-map-road`, `-road-shade`                                | Roads, and roads under a bridge.                                         |
 | `--rnk-map-rail`, `-rail-shade`                                | Rails, and rails under a bridge.                                         |
 | `--rnk-map-name`, `-name-road`, `-name-water`, `-name-nature`  | Names.                                                                   |
-| `--rnk-map-name-district`                                      | The names of districts, in capitals.                                     |
 | `--rnk-map-name-postal`                                        | The postal codes on the map.                                             |
 | `--rnk-map-name-halo`                                          | The edge around the letters, and the ground of the label at the cursor.  |
 | `--rnk-map-font`                                               | The font of the names.                                                   |
