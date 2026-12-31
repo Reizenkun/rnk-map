@@ -270,6 +270,8 @@ AddEventHandler('rnk-map:closed', function() end)
 
 **Nothing loads in my own page.** `rnk-map` must be started, and its folder must have this name, because the name is a part of the address `https://cfx-nui-rnk-map/`.
 
+**My resource is stopped after `restart rnk-map`.** FiveM stops each resource that names `rnk-map` as its `dependency`. Start yours again with `ensure`.
+
 **"needs WebGL2".** The browser inside the game has no hardware acceleration. This happens with old graphics drivers and on virtual machines.
 
 **How much memory does it take?** About 20 to 40 MB of video memory in a phone and about 100 MB on a whole full HD screen. `map.destroy()` gives it back, so destroy the map when your page hides it.
