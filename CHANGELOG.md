@@ -1,5 +1,9 @@
 # Changes
 
+## 1.1.1
+
+- The next turn: a street that goes straight on over a crossing is no turn any more. The nodes of a crossing stand beside the lane, so about every third text said `Turn right` or `Keep left` there. The line of the route was right.
+
 ## 1.1.0
 
 - Postal codes: the option `postals` and `setPostals` with `'off'`, `'hover'` and `'always'`. `nearestPostal` answers the nearest code to a place, `findPostal` the place of a code. The layer for Leaflet has them too.

@@ -128,6 +128,31 @@ test('a street that bends is no turn, and a turn that stays on the street does n
   assert.deepEqual(turnsWith(200, 0), [{ at: 100, kind: 'left', street: 0 }, arrive]);
 });
 
+test('a street that goes straight on over a crossing is no turn, also when the node stands beside the lane', () => {
+  // The node of the crossing is 8 m to the north, so the route goes 58 degrees to the left before it and 116 to the right in it.
+  const graph = new RoadGraph(
+    roadFile(
+      [
+        [0, 8, 0],
+        [-200, 0, 0],
+        [200, 0, 0],
+        [0, 200, 0],
+      ],
+      [
+        { from: 0, to: 1, lanes: [1, 1], street: 1, through: [[-5, 0]] },
+        { from: 0, to: 2, lanes: [1, 1], street: 1, through: [[5, 0]] },
+        { from: 0, to: 3, lanes: [1, 1], street: 2 },
+      ],
+    ),
+  );
+  const [from, to] = [graph.nearest({ x: -100, y: 0 }, 5)!, graph.nearest({ x: 100, y: 0 }, 5)!];
+
+  assert.deepEqual(
+    turnsOf(graph.net, graph.route(from, to)!).map(({ kind }) => kind),
+    ['arrive'],
+  );
+});
+
 test('a driver hears of the exit of a motorway and of the turn behind it', () => {
   const [motorway, ramp] = [0, 1];
   const graph = new RoadGraph(

@@ -1,5 +1,6 @@
 /** Finds the turns of a route that the driver must hear about. */
 import type { TurnKind } from '../api.ts';
+import { restOf } from './guide.ts';
 import type { RoadRoute } from './road-graph.ts';
 import type { RoadNet } from './road-net.ts';
 import { MOTORWAY, RAMP } from './roads-file.ts';
@@ -12,6 +13,11 @@ const SLIGHT = 18;
 const AHEAD = 50;
 /** A street bends by itself when each other way out turns this much more. */
 const BEND = 30;
+/** A street that turns less than this over a crossing only goes on. The way before and behind it is measured between... */
+const GOES_ON = 25;
+/** ...these metres from the crossing: its own nodes stand up to a lane beside the road. */
+const NEAR_M = 12;
+const FAR_M = 50;
 /** The nodes of one crossing are closer than this many metres. Those of two crossings can be too... */
 const CROSSING_M = 32;
 /** ...but not closer than this: a road is wider. */
@@ -38,7 +44,8 @@ interface RawTurn {
 }
 
 /** The turns in the order of the drive. The last one is `arrive`. */
-export function turnsOf(net: RoadNet, { arcs, arcAt, length }: RoadRoute): RouteTurn[] {
+export function turnsOf(net: RoadNet, route: RoadRoute): RouteTurn[] {
+  const { arcs, arcAt, length } = route;
   const joined: RawTurn[] = [];
   for (let i = 1; i < arcs.length; i += 1) {
     const angle = (net.angleOf(arcs[i - 1], arcs[i]) * 180) / Math.PI;
@@ -58,7 +65,9 @@ export function turnsOf(net: RoadNet, { arcs, arcAt, length }: RoadRoute): Route
   }
   const turns = joined.flatMap(({ arc, at, kind, street }): RouteTurn[] => {
     if (kind === null) return [];
-    return [{ at, kind, street: street === streetBefore(net, arcs, arcAt, arc) ? 0 : street }];
+    if (street !== streetBefore(net, arcs, arcAt, arc)) return [{ at, kind, street }];
+    const own = kind === 'exit' || kind === 'merge' || kind === 'back' ? kind : kindOnStreet(route, at, kind);
+    return own === null ? [] : [{ at, kind: own, street: 0 }];
   });
   return [...turns, { at: length, kind: 'arrive', street: 0 }];
 }
@@ -104,6 +113,25 @@ function kindOfAngle(angle: number): TurnKind | null {
   if (size > BACK) return 'back';
   if (size > TURN) return side;
   return size > SLIGHT ? `slight-${side}` : null;
+}
+
+/**
+ * The kind of a turn that stays on its street, or `null` when the street goes on. The angle at one node says little here.
+ * `kind` is the one of that angle: a sharp turn keeps it.
+ */
+function kindOnStreet(route: RoadRoute, at: number, kind: TurnKind): TurnKind | null {
+  const rest = route.length - at;
+  const before = directionOf(route, Math.max(0, at - FAR_M), at > 2 * NEAR_M ? at - NEAR_M : at);
+  const after = directionOf(route, rest > 2 * NEAR_M ? at + NEAR_M : at, Math.min(route.length, at + FAR_M));
+  const degrees = (Math.atan2(Math.sin(after - before), Math.cos(after - before)) * 180) / Math.PI;
+  if (Math.abs(degrees) < GOES_ON) return null;
+  return Math.abs(degrees) > BACK ? kind : kindOfAngle(degrees);
+}
+
+/** The direction from one place of the route to another, both in metres from its start. */
+function directionOf(route: RoadRoute, from: number, to: number): number {
+  const [start, end] = [restOf(route, from), restOf(route, to)];
+  return Math.atan2(end.y[0] - start.y[0], end.x[0] - start.x[0]);
 }
 
 /** The street that the driver comes from. The short pieces inside the crossing can have the name of the next street already. */
