@@ -31,8 +31,8 @@ export interface RnkMapLayer extends Leaflet.Layer {
   nearestPostal(point: Point): Promise<NearestPostal | null>;
   findPostal(code: string | number): Promise<Postal | null>;
   searchPostals(start: string): Promise<Postal[]>;
-  /** Adds a code to this layer, or moves the one with the same text. `null` removes it. */
-  setPostal(code: string | number, place: Point | null): void;
+  /** Adds a code to this layer, moves or removes it, as `setPostal` of the map does. */
+  setPostal(code: string | number, place?: Point | null): void;
   /** Shows a route under the names of the map. `null` removes it. */
   setRoute(route: Pick<Route, 'points'> | null): void;
 }
@@ -179,7 +179,7 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
       return this.#codes.search(start);
     }
 
-    setPostal(code: string | number, place: Point | null): void {
+    setPostal(code: string | number, place?: Point | null): void {
       this.#codes.set(code, place);
       this.#drawing?.renewPostals();
     }

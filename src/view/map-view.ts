@@ -174,7 +174,7 @@ export class RnkMapView implements MapView {
     return this.#postals.search(start);
   }
 
-  setPostal(code: string | number, place: Point | null): void {
+  setPostal(code: string | number, place?: Point | null): void {
     this.#postals.set(code, place);
     this.#drawing.renewPostals();
   }

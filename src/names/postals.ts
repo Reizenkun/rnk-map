@@ -81,9 +81,10 @@ export class PostalCodes {
     this.#language = language;
   }
 
-  set(code: string | number, place: Point | null): void {
+  set(code: string | number, place?: Point | null): void {
     const text = String(code);
-    this.#changes.set(text, place && [text, place.x, place.y]);
+    if (place === undefined) this.#changes.delete(text);
+    else this.#changes.set(text, place && [text, place.x, place.y]);
     this.#list = null;
   }
 

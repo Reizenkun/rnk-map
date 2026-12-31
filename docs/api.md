@@ -92,13 +92,13 @@ In `nextTurn`, `at` is the place of the turn, `distance` the metres to it and `s
 
 ## Postal codes
 
-|                                  |                                                                                                               |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `map.setPostals(mode)`           | `'off'`, `'hover'` or `'always'`.                                                                             |
-| `await map.nearestPostal(point)` | The nearest code to a place: `{ code, at, street, distance }`. `null` only when the file has no codes.        |
-| `await map.findPostal(code)`     | Where a code is: `{ code, at, street }`. `null` when there is no such code.                                   |
-| `await map.searchPostals(text)`  | The codes that start with a text, five at the most: a list of `{ code, at, street }`. Capitals do not matter. |
-| `map.setPostal(code, place)`     | Adds a code of your own to this map, or moves the code with the same text. `null` removes it.                 |
+|                                  |                                                                                                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `map.setPostals(mode)`           | `'off'`, `'hover'` or `'always'`.                                                                                                                 |
+| `await map.nearestPostal(point)` | The nearest code to a place: `{ code, at, street, distance }`. `null` only when the file has no codes.                                            |
+| `await map.findPostal(code)`     | Where a code is: `{ code, at, street }`. `null` when there is no such code.                                                                       |
+| `await map.searchPostals(text)`  | The codes that start with a text, five at the most: a list of `{ code, at, street }`. Capitals do not matter.                                     |
+| `map.setPostal(code, place)`     | Adds a code of your own to this map, or moves the code with the same text. `null` removes it. Without a `place` the code is again as in the file. |
 
 - `'hover'` shows the code and the nearest street in a small label at the cursor, at every zoom. The label is not there while the map is dragged, for a finger, and more than 200 m away from the nearest code.
 - `'always'` writes the codes on the map from zoom 5.3. The names of streets and districts go before them.

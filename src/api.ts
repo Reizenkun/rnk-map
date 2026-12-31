@@ -118,8 +118,11 @@ export interface MapView {
   findPostal(code: string | number): Promise<Postal | null>;
   /** The codes that start with a text, five at the most. Capitals do not matter. */
   searchPostals(start: string): Promise<Postal[]>;
-  /** Adds a code to this map, or moves the one with the same text. `null` removes it. */
-  setPostal(code: string | number, place: Point | null): void;
+  /**
+   * Adds a code to this map, or moves the one with the same text. `null` removes it. Without a place the code is again as in
+   * the file.
+   */
+  setPostal(code: string | number, place?: Point | null): void;
   /** Shows a route that stays as it is. `null` removes it. Ends `navigateTo`. */
   setRoute(route: Pick<Route, 'points'> | null): void;
   /**

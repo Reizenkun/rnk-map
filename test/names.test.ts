@@ -179,6 +179,9 @@ test('a map changes its own postal codes and not those of the other maps', async
   // A code that is the whole text comes first.
   own.set('1', { x: 0, y: -500 });
   assert.equal((await found('1'))[0], '1');
+  // Without a place each code is as in the file again.
+  for (const code of ['1', '0101', 'LS-12', 102, '103', '104']) own.set(code);
+  assert.deepEqual(await own.list(), ISLAND.postals);
   assert.deepEqual(await other.list(), ISLAND.postals);
 });
 
