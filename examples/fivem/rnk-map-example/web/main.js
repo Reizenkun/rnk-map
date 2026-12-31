@@ -13,7 +13,8 @@ const actions = {
     map.setFollow(true);
     map.onProgress(({ nextTurn, arrived }) => {
       const metres = Math.round(nextTurn.distance / 10) * 10;
-      turn.textContent = arrived ? '' : `${metres} m: ${nextTurn.instruction}`;
+      const text = metres === 0 ? nextTurn.instruction : `${metres} m: ${nextTurn.instruction}`;
+      turn.textContent = arrived ? '' : text;
     });
   },
 

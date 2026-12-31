@@ -75,7 +75,10 @@ async function showWaypoint(place) {
 function showProgress({ distance, duration, nextTurn, arrived }) {
   card.hidden = arrived;
   const minutes = Math.max(1, Math.round(duration / 60));
-  byId('turn').textContent = `${lengthText(nextTurn.distance)}: ${nextTurn.instruction}`;
+  const isHere = nextTurn.distance < 5;
+  byId('turn').textContent = isHere
+    ? nextTurn.instruction
+    : `${lengthText(nextTurn.distance)}: ${nextTurn.instruction}`;
   byId('rest').textContent = `${lengthText(distance)}, ${minutes} ${texts.min}`;
 }
 
