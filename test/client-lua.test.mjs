@@ -7,8 +7,17 @@ import fengari from 'fengari';
 const { lua, lauxlib, lualib, to_luastring: toLua, to_jsstring: toText } = fengari;
 const read = (...path) => readFileSync(join(import.meta.dirname, '..', ...path), 'utf8');
 
-/** Starts the resource in a game that is not there. Answers a function that runs Lua and gives its results as text. */
-function start(config = '') {
+const RESOURCE = [
+  ['resource', 'rnk-map', 'config.lua'],
+  ['resource', 'rnk-map', 'client.lua'],
+];
+const PAGE_LOADED = 'Game.callbacks.ready({}, function() end)';
+
+/**
+ * Starts a resource in a game that is not there. `config` changes its settings, and `page` is what the page does then. Answers
+ * a function that runs Lua and gives its results as text.
+ */
+function start({ config = '', page = PAGE_LOADED, files = RESOURCE } = {}) {
   const state = lauxlib.luaL_newstate();
   lualib.luaL_openlibs(state);
   const run = (code) => {
@@ -19,9 +28,11 @@ function start(config = '') {
     );
   };
   run(read('test', 'support', 'game.lua'));
-  run(read('resource', 'rnk-map', 'config.lua'));
-  run(config);
-  run(read('resource', 'rnk-map', 'client.lua'));
+  for (const [i, file] of files.entries()) {
+    if (i === files.length - 1) run(config);
+    run(read(...file));
+  }
+  run(page);
   return run;
 }
 
@@ -131,14 +142,79 @@ test('a waypoint that the player sets or reaches in the game shows on the open m
 });
 
 test('without the standalone map there is no command, but the exports work', () => {
-  const run = start('Config.Standalone = false');
+  const run = start({ config: 'Config.Standalone = false' });
 
   assert.equal(run('return Game.commands.map, Game.key, Game.exports.Open()'), 'nil nil true');
 });
 
 test('a click changes nothing when the server does not want it', () => {
-  const run = start('Config.ClickSetsWaypoint = false');
+  const run = start({ config: 'Config.ClickSetsWaypoint = false' });
   run('Game.exports.Open() Game.callbacks.setWaypoint({ x = 50, y = 60 }, function() end)');
 
   assert.equal(run('return Game.waypoint'), 'nil');
+});
+
+test('an opening before the page has loaded waits for it and takes no mouse until then', () => {
+  const run = start({ page: '' });
+  assert.equal(run('return Game.exports.Open(), Game.focus, #Game.messages'), 'true false 0');
+
+  run(`Game.pass(1000) ${PAGE_LOADED} Game.pass(6000)`);
+  assert.equal(
+    run("return Game.focus, (Game.last('open')).action, Game.exports.IsOpen(), #Game.printed"),
+    'true open true 0',
+  );
+});
+
+test('without an answer of the page the opening ends after 5 seconds with one line in the console', () => {
+  const run = start({ page: '' });
+  run('Game.exports.Open() Game.pass(4900)');
+  assert.equal(run('return Game.exports.IsOpen(), #Game.printed'), 'true 0');
+
+  run('Game.pass(3000)');
+  assert.equal(
+    run('return Game.exports.IsOpen(), Game.focus, #Game.printed, Game.events[1].name'),
+    'false false 1 rnk-map:closed',
+  );
+  assert.match(run('return Game.printed[1]'), /page/);
+});
+
+test('a page that loads late does not take the mouse from another one', () => {
+  const run = start({ page: '' });
+  run(`Game.exports.Open() Game.focus = true ${PAGE_LOADED} Game.pass(6000)`);
+
+  assert.equal(run('return Game.exports.IsOpen(), Game.focus, #Game.messages, #Game.printed'), 'false true 1 0');
+  assert.equal(run('return Game.messages[1].action'), 'close');
+});
+
+test('a page that is loaded anew while the map is open shows the map again', () => {
+  const run = start();
+  run(`Game.exports.Open() Game.pass(500) ${PAGE_LOADED} Game.pass(500)`);
+
+  assert.equal(run("return select(2, Game.last('open')), Game.focus, Game.threads()"), '2 true 1');
+});
+
+test('an opening right after SetWaypoint shows the new waypoint, not the one that the game still tells', () => {
+  const run = start();
+  run('Game.waypoint = { x = 1.0, y = 2.0 } Game.exports.SetWaypoint(50, 60) Game.waypoint = { x = 1.0, y = 2.0 }');
+  run('Game.exports.Open()');
+  assert.equal(run("return (Game.last('open')).waypoint.x"), '50.0');
+
+  run('Game.waypoint = { x = 50.0, y = 60.0 } Game.pass(1000)');
+  assert.equal(run("return select(2, Game.last('waypoint')), #Game.events"), '0 1');
+});
+
+test('a waypoint without a blip is no waypoint', () => {
+  const run = start();
+  run('Game.waypoint = { x = 5.0, y = 6.0 } Game.hasBlip = false Game.exports.Open()');
+
+  assert.equal(run("return (Game.last('open')).waypoint"), 'false');
+});
+
+test('the example has one loop after a quick second call', () => {
+  const run = start({ page: '', files: [['examples', 'fivem', 'rnk-map-example', 'client.lua']] });
+  run('for _ = 1, 3 do Game.commands.navigator() end Game.pass(1000)');
+  assert.equal(run('return Game.threads()'), '1');
+
+  run('Game.commands.navigator() Game.pass(1000)');
+  assert.equal(run('return Game.threads()'), '0');
 });

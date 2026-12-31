@@ -90,6 +90,15 @@ function post(name, data = {}) {
   return fetch(`https://${GetParentResourceName()}/${name}`, { method: 'POST', body: JSON.stringify(data) });
 }
 
+/** Tells client.lua that this page listens. It can load before client.lua does, so it asks until there is an answer. */
+async function tellReady() {
+  for (let tries = 0; tries < 40; tries += 1) {
+    const answer = await post('ready').catch(() => null);
+    if (answer?.ok) return;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
 const actions = {
   open,
   close,
@@ -115,7 +124,8 @@ function answerInBrowser(name, data) {
   else showWaypoint(name === 'setWaypoint' && data);
 }
 
-if (isBrowser) {
+if (!isBrowser) void tellReady();
+else {
   const query = new URLSearchParams(location.search);
   open({
     language: query.get('language') ?? 'en',

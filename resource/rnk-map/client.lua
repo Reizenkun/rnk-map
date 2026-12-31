@@ -1,8 +1,14 @@
 -- Opens the map, tells it where the player is, and keeps its waypoint and that of the game the same.
 
 local WAYPOINT_SPRITE = 8
+-- Milliseconds that the page has to load, when the map is opened right after the start of the resource
+local PAGE_LOADS_WITHIN = 5000
 
 local isOpen = false
+-- The page has loaded and listens. A message that comes before is lost.
+local isPageReady = false
+-- The page has the mouse and the keys.
+local hasFocus = false
 -- Counts the openings, so the loop of an old one ends.
 local opening = 0
 -- The waypoint that the map shows: { x = ..., y = ... } or nil
@@ -30,10 +36,11 @@ local function hasMoved(a, b)
 end
 
 local function readWaypoint()
-    if not IsWaypointActive() then
+    local blip = GetFirstBlipInfoId(WAYPOINT_SPRITE)
+    if not IsWaypointActive() or not DoesBlipExist(blip) then
         return nil
     end
-    local coords = GetBlipInfoIdCoord(GetFirstBlipInfoId(WAYPOINT_SPRITE))
+    local coords = GetBlipInfoIdCoord(blip)
     return { x = coords.x, y = coords.y }
 end
 
@@ -71,8 +78,7 @@ end
 -- Open and close -------------------------------------------------------------
 
 -- While the map is open: sends the position when it changes, and looks for a new waypoint.
-local function updateLoop(player)
-    local mine = opening
+local function updateLoop(player, mine)
     while isOpen and opening == mine do
         Wait(Config.Interval)
         if isOpen and opening == mine then
@@ -81,22 +87,21 @@ local function updateLoop(player)
                 player = now
                 SendNUIMessage({ action = 'player', player = now })
             end
-            if GetGameTimer() > waypointFreeAt then
+            if GetGameTimer() >= waypointFreeAt then
                 showWaypoint(readWaypoint())
             end
         end
     end
 end
 
-local function open()
-    -- Not over the pause menu, and not while another resource uses the mouse.
-    if isOpen or IsPauseMenuActive() or IsNuiFocused() then
-        return false
-    end
-    isOpen = true
+local function showPage()
     opening = opening + 1
-    waypoint = readWaypoint()
+    local mine = opening
+    if GetGameTimer() >= waypointFreeAt then
+        waypoint = readWaypoint()
+    end
     local player = readPlayer()
+    hasFocus = true
     SetNuiFocus(true, true)
     SendNUIMessage({
         action = 'open',
@@ -108,9 +113,8 @@ local function open()
         waypoint = waypoint or false
     })
     CreateThread(function()
-        updateLoop(player)
+        updateLoop(player, mine)
     end)
-    return true
 end
 
 -- The Escape key that closes the map must not open the pause menu too.
@@ -130,13 +134,56 @@ local function close()
         return
     end
     isOpen = false
-    SetNuiFocus(false, false)
     SendNUIMessage({ action = 'close' })
-    holdPauseMenu()
+    if hasFocus then
+        hasFocus = false
+        SetNuiFocus(false, false)
+        holdPauseMenu()
+    end
     TriggerEvent('rnk-map:closed')
 end
 
+-- Not over the pause menu, and not while another resource uses the mouse.
+local function isScreenTaken()
+    return IsPauseMenuActive() or IsNuiFocused()
+end
+
+local function open()
+    if isOpen or isScreenTaken() then
+        return false
+    end
+    isOpen = true
+    if isPageReady then
+        showPage()
+        return true
+    end
+    -- The resource has just started. The page shows the map as soon as it has loaded: see 'ready'.
+    opening = opening + 1
+    local mine = opening
+    CreateThread(function()
+        Wait(PAGE_LOADS_WITHIN)
+        if isOpen and opening == mine then
+            print('[rnk-map] The page of the map did not load. Restart the resource and look for errors above.')
+            close()
+        end
+    end)
+    return true
+end
+
 -- Messages from the page -----------------------------------------------------
+
+RegisterNUICallback('ready', function(_, answer)
+    isPageReady = true
+    -- Something asked for the map before the page was there, or the page was loaded anew.
+    if isOpen then
+        if hasFocus or not isScreenTaken() then
+            showPage()
+        else
+            close()
+        end
+    end
+    answer('ok')
+end)
 
 RegisterNUICallback('close', function(_, answer)
     close()
@@ -184,7 +231,7 @@ exports('SetWaypoint', setWaypoint)
 exports('ClearWaypoint', clearWaypoint)
 
 AddEventHandler('onResourceStop', function(name)
-    if name == GetCurrentResourceName() and isOpen then
+    if name == GetCurrentResourceName() and hasFocus then
         SetNuiFocus(false, false)
     end
 end)

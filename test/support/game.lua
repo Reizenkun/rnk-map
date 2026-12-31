@@ -12,6 +12,7 @@ Game = {
     focus = false,
     pauseMenu = false,
     waypoint = nil,
+    printed = {}, -- the lines in the console
     disabled = {}, -- the controls that are off in this frame
     ped = { x = 10.0, y = 20.0, z = 30.0, heading = 90.0 },
     vehicle = nil
@@ -58,14 +59,9 @@ function Game.last(action)
     return found, count
 end
 
+-- As in the game, a new thread starts with the next frame.
 function CreateThread(run)
-    local thread = { run = coroutine.create(run), at = 0 }
-    local isGood, wait = coroutine.resume(thread.run)
-    assert(isGood, wait)
-    thread.at = now + (wait or 0)
-    if coroutine.status(thread.run) ~= 'dead' then
-        table.insert(threads, thread)
-    end
+    table.insert(threads, { run = coroutine.create(run), at = 0 })
 end
 
 Wait = coroutine.yield
@@ -82,12 +78,14 @@ function RegisterNUICallback(name, handler) Game.callbacks[name] = handler end
 function RegisterCommand(name, handler) Game.commands[name] = handler end
 function RegisterKeyMapping(command, _, _, key) Game.key = command .. ' ' .. key end
 function IsWaypointActive() return Game.waypoint ~= nil end
-function GetFirstBlipInfoId(sprite) return sprite end
-function GetBlipInfoIdCoord() return Game.waypoint end
+function GetFirstBlipInfoId() return Game.hasBlip == false and 0 or 8 end
+function DoesBlipExist(blip) return blip ~= 0 end
+function GetBlipInfoIdCoord(blip) return blip ~= 0 and Game.waypoint or { x = 0.0, y = 0.0 } end
 function SetNewWaypoint(x, y) Game.waypoint = { x = x, y = y } end
 function SetWaypointOff() Game.waypoint = nil end
 function DisableControlAction(_, control) Game.disabled[control] = true end
 function IsDisabledControlPressed() return false end
+function print(line) table.insert(Game.printed, line) end
 function GetCurrentResourceName() return 'rnk-map' end
 function TriggerEvent(name, ...) table.insert(Game.events, { name = name, ... }) end
 function AddEventHandler(name, handler)
