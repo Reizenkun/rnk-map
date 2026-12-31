@@ -17,7 +17,7 @@ Config.Language = 'en'
 Config.Theme = 'dark'
 
 -- Postal codes. 'hover': the code and the street under the cursor. 'always': all codes stand on the map when it is near
--- enough. 'off': none.
+-- enough. 'off': none, and no search field.
 Config.Postals = 'hover'
 
 -- The zoom when the map opens: 2 shows the island, 4 the centre of the city, 6 some streets

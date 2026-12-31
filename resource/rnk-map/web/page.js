@@ -1,5 +1,6 @@
 // The page of the resource. client.lua sends the player and the waypoint, and the page sends the clicks back.
 import { createMap } from './rnk-map.js';
+import { createSearch } from './search.js';
 
 const TEXTS = {
   en: {
@@ -8,6 +9,8 @@ const TEXTS = {
     follow: 'Follow me',
     noRoad: 'No route by road',
     postal: 'postal',
+    search: 'Postal code',
+    noPostal: 'No such number',
     m: 'm',
     km: 'km',
     min: 'min',
@@ -19,6 +22,8 @@ const TEXTS = {
     follow: 'Следить за мной',
     noRoad: 'Нет пути по дорогам',
     postal: 'индекс',
+    search: 'Индекс',
+    noPostal: 'Такого номера нет',
     m: 'м',
     km: 'км',
     min: 'мин',
@@ -28,6 +33,8 @@ const TEXTS = {
 
 /** Farther away than this many metres a code says nothing about the waypoint. */
 const POSTAL_NEAR_M = 200;
+/** The search comes at least this near. */
+const SEARCH_ZOOM = 5.5;
 
 const byId = (id) => document.getElementById(id);
 const page = byId('page');
@@ -40,9 +47,11 @@ let waypoint = null;
 let hasPostals = false;
 /** The postal code of the waypoint, or an empty text. */
 let postal = '';
+let clickSetsWaypoint = true;
 
-function open({ language, theme, postals, zoom, clickSetsWaypoint, player, waypoint: place }) {
+function open({ language, theme, postals, zoom, clickSetsWaypoint: isClickOn, player, waypoint: place }) {
   close();
+  clickSetsWaypoint = isClickOn;
   texts = TEXTS[language] ?? TEXTS.en;
   byId('clear').textContent = texts.clear;
   byId('close').title = texts.close;
@@ -54,6 +63,7 @@ function open({ language, theme, postals, zoom, clickSetsWaypoint, player, waypo
   map = createMap(byId('map'), { language, theme, postals, center: player, zoom });
   map.onFollowChange((isFollowing) => byId('follow').setAttribute('aria-pressed', isFollowing));
   map.onProgress(showProgress);
+  search.use(hasPostals ? map : null, texts);
   if (clickSetsWaypoint) map.onClick(({ x, y }) => post('setWaypoint', { x, y }));
   map.setPlayer(player);
   map.setFollow(true);
@@ -61,6 +71,7 @@ function open({ language, theme, postals, zoom, clickSetsWaypoint, player, waypo
 }
 
 function close() {
+  search.use(null, texts);
   map?.destroy();
   map = null;
   page.hidden = true;
@@ -75,7 +86,7 @@ async function showWaypoint(place) {
   const [shownMap, shownWaypoint] = [map, waypoint];
   // The map was closed or the waypoint changed while a file or the route was on its way.
   const isOld = () => map !== shownMap || waypoint !== shownWaypoint;
-  const near = hasPostals && waypoint !== null ? await map.findPostal(waypoint).catch(() => null) : null;
+  const near = hasPostals && waypoint !== null ? await map.nearestPostal(waypoint).catch(() => null) : null;
   if (isOld()) return;
   postal = near !== null && near.distance < POSTAL_NEAR_M ? `${texts.postal} ${near.code}` : '';
   const route = await map.navigateTo(waypoint);
@@ -83,6 +94,14 @@ async function showWaypoint(place) {
   byId('turn').textContent = texts.noRoad;
   byId('rest').textContent = postal;
   card.hidden = false;
+}
+
+/** Goes to the code that the player looked for and sets the waypoint there. `null`: the player emptied the field. */
+function showPostal(found) {
+  map.setMarker('postal', found && !clickSetsWaypoint ? { ...found.at, label: found.code } : null);
+  if (found === null) return;
+  map.setView(found.at, Math.max(map.getView().zoom, SEARCH_ZOOM));
+  if (clickSetsWaypoint) post('setWaypoint', found.at);
 }
 
 function showProgress({ distance, duration, nextTurn, arrived }) {
@@ -123,11 +142,12 @@ const actions = {
 };
 window.addEventListener('message', ({ data }) => actions[data.action]?.(data));
 
+const search = createSearch(showPostal);
 byId('close').addEventListener('click', () => post('close'));
 byId('clear').addEventListener('click', () => post('clearWaypoint'));
 byId('follow').addEventListener('click', () => map.setFollow(true));
 window.addEventListener('keydown', ({ key }) => {
-  if (key === 'Escape' && map !== null) post('close');
+  if (key === 'Escape' && map !== null && !search.clear()) post('close');
 });
 
 // Without the game ---------------------------------------------------------------------------------------------------------
