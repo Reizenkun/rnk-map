@@ -4,6 +4,8 @@
  *   npm run build
  *   RNK_MAP_CHROMIUM=<path to chrome.exe> npm run test:browser
  *
+ * With a text behind the command only the checks with this text in their name run.
+ *
  * It writes a picture of each page into the folder `pictures`. Without the map files it takes a small island of its own.
  */
 import assert from 'node:assert/strict';
@@ -48,6 +50,7 @@ let failures = 0;
 
 /** Runs one check. A page that writes an error or a warning into the console fails it. */
 async function check(name, run, faults = []) {
+  if (process.argv[2] !== undefined && !name.includes(process.argv[2])) return;
   // The page before can still report a file that it did not get in time.
   await browser.goto('about:blank');
   browser.faults.length = 0;
@@ -111,6 +114,7 @@ async function openMap(options = {}, { css = true, webgl = true } = {}) {
         });
       }
       const { createMap } = await import('/dist/rnk-map.js');
+      window.createMap = createMap;
       window.openMap = () => createMap(document.getElementById('map'), mapOptions);
       window.map = openMap();
       map.onClick((point) => seen.clicks.push(point));
@@ -164,6 +168,28 @@ await check('page of the FiveM example', async () => {
   writeFileSync(join(pictures, 'fivem.png'), await browser.picture());
   await browser.run(() => window.postMessage({ action: 'hide' }));
   await waitFor(() => document.querySelector('canvas') === null);
+});
+
+await check('the page of the resource tells client.lua that it listens, and asks again without an answer', async () => {
+  await browser.goto(`${address}/`);
+  const asked = await browser.run(async () => {
+    const calls = [];
+    const realFetch = window.fetch;
+    window.GetParentResourceName = () => 'rnk-map';
+    window.fetch = (url, ...more) => {
+      if (!String(url).startsWith('https://rnk-map/')) return realFetch(url, ...more);
+      calls.push(url);
+      // At first client.lua does not run yet.
+      return calls.length < 3 ? Promise.reject(new TypeError('no answer')) : Promise.resolve(new Response('"ok"'));
+    };
+    document.body.innerHTML = await (await realFetch('/release/rnk-map/web/index.html')).text();
+    await import('/release/rnk-map/web/page.js');
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return calls;
+  });
+  assert.deepEqual(asked, Array(3).fill('https://rnk-map/ready'));
+  // This page has another folder, so the two style sheets of the page are not there.
+  browser.faults.length = 0;
 });
 
 // The map -----------------------------------------------------------------------------------------------------------------
@@ -324,6 +350,200 @@ await check('the layer for Leaflet fits maps of any scale, also after a drag and
   assert.equal(distances.length, 6);
   for (const distance of distances) near(distance, 0, 1);
 });
+
+/** An empty page with Leaflet: `openLeaflet(options)` makes a map in a box of its own. */
+async function openLeafletPage() {
+  await browser.goto(`${address}/examples/leaflet/index.html`);
+  await browser.run(async () => {
+    const { createLeafletLayer } = await import('/dist/rnk-map-leaflet.js');
+    window.createLayer = (options) => createLeafletLayer(L, options);
+    window.pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const { places } = await (await fetch('/dist/data/labels.json')).json();
+    window.city = places.find(({ kind }) => kind === 'city');
+    window.openLeaflet = (options) => {
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:20px 90px 60px 30px;z-index:9999';
+      document.body.append(box);
+      return L.map(box, { crs: L.CRS.Simple, minZoom: -5, maxZoom: 5, ...options }).setView([city.y, city.x], -4);
+    };
+    window.nameOf = (leaflet, text) =>
+      [...leaflet.getContainer().querySelectorAll('.rnk-map-name')].find(({ textContent }) => textContent === text);
+  });
+}
+
+await check('the layer for Leaflet can go before it is ready and come again with a new language', async () => {
+  await openLeafletPage();
+  const [removed, isNew, english, russian] = await browser.run(async () => {
+    const leaflet = openLeaflet({});
+    const layer = createLayer().addTo(leaflet);
+    const first = layer.ready;
+    layer.remove();
+    const end = await Promise.race([first.then(() => 'settled'), pause(3000).then(() => 'open')]);
+    await layer.setLanguage('ru');
+    layer.addTo(leaflet);
+    const second = layer.ready;
+    await second;
+    await pause(300);
+    return [
+      end,
+      second !== first,
+      nameOf(leaflet, city.text[0]) !== undefined,
+      nameOf(leaflet, city.text[1]) !== undefined,
+    ];
+  });
+  assert.deepEqual([removed, isNew, english, russian], ['settled', true, false, true]);
+});
+
+await check(
+  'the layer for Leaflet refuses a map that does not count in metres to the east and to the north',
+  async () => {
+    await openLeafletPage();
+    const answers = await browser.run(async () => {
+      const crsOf = (own) => L.extend({}, L.CRS.Simple, own);
+      const found = [];
+      for (const crs of [
+        // The default of Leaflet, for maps of the earth.
+        L.CRS.EPSG3857,
+        // The south is up.
+        crsOf({ transformation: new L.Transformation(1, 0, 1, 0) }),
+        // The two axes are the other way round.
+        crsOf({
+          projection: { ...L.Projection.LonLat, project: ({ lat, lng }) => L.point(lat, lng) },
+        }),
+      ]) {
+        const leaflet = openLeaflet({ crs, minZoom: -5 });
+        const answer = await createLayer()
+          .addTo(leaflet)
+          .ready.then(() => 'ready')
+          .catch(({ message }) => message);
+        found.push([answer, leaflet.getContainer().querySelector('.rnk-map-error')?.textContent ?? '']);
+        leaflet.remove();
+      }
+      return found;
+    });
+    for (const [answer, line] of answers) {
+      assert.match(answer, /L\.CRS\.Simple/);
+      assert.equal(line, answer);
+    }
+  },
+  Array(3).fill(/L\.CRS\.Simple/),
+);
+
+await check('the ground stays under the markers while Leaflet zooms, also when a route comes', async () => {
+  await openLeafletPage();
+  const runs = await browser.run(async () => {
+    const found = [];
+    for (const withRoute of [false, true]) {
+      const leaflet = openLeaflet({});
+      const layer = createLayer().addTo(leaflet);
+      await layer.ready;
+      const marker = L.marker([city.y, city.x], {
+        icon: L.divIcon({ iconSize: [0, 0], iconAnchor: [0, 0], html: '' }),
+      }).addTo(leaflet);
+      await pause(400);
+      const off = [];
+      leaflet.setZoomAround([city.y + 1500, city.x + 1500], leaflet.getZoom() + 1);
+      const startMs = performance.now();
+      while (performance.now() - startMs < 230) {
+        // A task after the frame sees what the frame shows.
+        await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+        if (withRoute && off.length === 5)
+          layer.setRoute({
+            points: [
+              { x: 0, y: -1000 },
+              { x: 500, y: -1000 },
+            ],
+          });
+        const [name, mark] = [nameOf(leaflet, city.text[0]), marker.getElement()].map((one) =>
+          one.getBoundingClientRect(),
+        );
+        off.push(Math.hypot(name.left - mark.left, name.top - mark.top));
+      }
+      found.push(off);
+      // Leaflet ends its zoom by a timer, also on a map that is gone.
+      await pause(200);
+      leaflet.remove();
+    }
+    return found;
+  });
+  for (const off of runs) {
+    assert.ok(off.length > 6, `${off.length} frames`);
+    assert.ok(Math.max(...off) < 1.5, `pixels off in each frame: ${off.map((one) => one.toFixed(1)).join(' ')}`);
+  }
+});
+
+await check('a CSS reset of the page does not let the map out of its element', async () => {
+  await openMap(START);
+  const boxes = await browser.run(async () => {
+    map.destroy();
+    document.body.innerHTML = '<div id="map" style="width:300px;height:200px;margin:50px 42px"></div>';
+    const reset = document.createElement('style');
+    reset.textContent = 'div { position: static } img, svg, canvas { display: block; max-width: 100%; height: auto }';
+    document.head.append(reset);
+    const element = document.getElementById('map');
+    const inside = createMap(element, { center: { x: 0, y: -1500 }, zoom: 4 });
+    await inside.ready;
+    const icon = document.createElement('canvas');
+    [icon.width, icon.height] = [40, 30];
+    inside.setMarker('a', { x: 0, y: -1500, icon: icon.toDataURL() });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const sizeOf = (one) => {
+      const { left, top, width, height } = one.getBoundingClientRect();
+      return [left, top, width, height];
+    };
+    const answer = [
+      sizeOf(document.querySelector('.rnk-map-ground canvas')),
+      sizeOf(document.querySelector('.rnk-map-marker img')).slice(2),
+    ];
+    inside.destroy();
+    return [...answer, element.getAttribute('style')];
+  });
+  assert.deepEqual(boxes, [[50, 50, 300, 200], [40, 30], 'width: 300px; height: 200px; margin: 50px 42px;']);
+});
+
+await check('a map of 150 to 75 pixels fits its element on a sharp screen', async () => {
+  await browser.resize({ deviceScaleFactor: 2 });
+  await openMap(START);
+  const size = await browser.run(async () => {
+    map.destroy();
+    document.getElementById('map').style.cssText = 'width:150px;height:75px';
+    map = openMap();
+    await map.ready;
+    const { width, height } = document.querySelector('.rnk-map-ground canvas').getBoundingClientRect();
+    return [width, height];
+  });
+  await browser.resize({});
+  assert.deepEqual(size, [150, 75]);
+});
+
+await check(
+  'a map that lost its graphics says so when it cannot load again, and comes back by itself',
+  async () => {
+    await openMap(START);
+    const lines = await browser.run(async () => {
+      await map.ready;
+      const line = () => document.querySelector('.rnk-map-error')?.textContent ?? '';
+      const until = async (condition) => {
+        for (let i = 0; i < 160 && !condition(); i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+        return condition();
+      };
+      const lost = seen.contexts[0].getExtension('WEBGL_lose_context');
+      const realFetch = window.fetch;
+      window.fetch = () => Promise.resolve(new Response('', { status: 503 }));
+      lost.loseContext();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      lost.restoreContext();
+      const hasFailed = await until(() => line() !== '');
+      const text = line();
+      window.fetch = realFetch;
+      const isBack = await until(() => line() === '' && document.querySelector('.rnk-map-ground canvas') !== null);
+      return [hasFailed, text, isBack, seen.contexts.filter((context) => !context.isContextLost()).length];
+    });
+    assert.deepEqual([lines[0], lines[2], lines[3]], [true, true, 1]);
+    assert.match(lines[1], /the answer is 503/);
+  },
+  [/the answer is 503/],
+);
 
 const error = () => document.querySelector('.rnk-map-error')?.textContent ?? '';
 const failed = () => browser.run(() => map.ready.then(() => 'ready').catch(({ message }) => message));

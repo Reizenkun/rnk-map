@@ -1,5 +1,13 @@
-/** Shows an error in the box of a map, in place of a black picture. The style is here: the style sheet can be what is missing. */
-export function showError(box: HTMLElement, error: Error): void {
+/**
+ * Shows an error in the box of a map, in place of a black picture. `null` removes it. The style is here: the style sheet can
+ * be what is missing.
+ */
+export function showError(box: HTMLElement, error: Error | null): void {
+  const old = box.querySelector('.rnk-map-error');
+  // The same error comes again with each new try.
+  if (error !== null && old?.textContent === error.message) return;
+  old?.remove();
+  if (error === null) return;
   console.error(error);
   const text = document.createElement('p');
   text.className = 'rnk-map-error';

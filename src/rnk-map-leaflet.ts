@@ -29,16 +29,17 @@ export interface RnkMapLayer extends Leaflet.Layer {
   setRoute(route: Pick<Route, 'points'> | null): void;
 }
 
-/** The time of the zoom in the style sheet of Leaflet. */
-const ZOOM_MS = 250;
-
-/** The curve of that zoom, `cubic-bezier(0, 0, 0.25, 1)`, at a share of the time from 0 to 1. */
-function zoomEase(share: number): number {
-  if (share <= 0) return 0;
-  // The curve gives the time and the way for a number t. Look for the t of this time (Newton).
-  let t = 1;
-  for (let i = 0; i < 8; i += 1) t -= (0.75 * t ** 2 + 0.25 * t ** 3 - share) / (1.5 * t + 0.75 * t ** 2);
-  return t * t * (3 - 2 * t);
+/** Whether the map counts evenly to the east and to the north. The drawing knows no turned or bent map. */
+function isStraight(L: typeof Leaflet, map: Leaflet.Map): boolean {
+  const at = (x: number, y: number): Leaflet.Point => map.project(L.latLng(y, x), 0);
+  const origin = at(0, 0);
+  const [scaleX, scaleY] = [(at(1000, 0).x - origin.x) / 1000, (origin.y - at(0, 1000).y) / 1000];
+  const isAt = (x: number, y: number): boolean => {
+    const { x: left, y: top } = at(x, y);
+    // Half a metre is less than a pixel on most zooms.
+    return Math.abs(left - origin.x - x * scaleX) < scaleX / 2 && Math.abs(origin.y - top - y * scaleY) < scaleY / 2;
+  };
+  return isAt(4000, 8000) && isAt(-4000, 3000) && isAt(2000, -4000);
 }
 
 /** What a map shows when it has this middle and this zoom. */
@@ -54,7 +55,7 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
   const files = filesOf(options.dataUrl);
 
   class Layer extends L.Layer implements RnkMapLayer {
-    readonly #ready = new Ready();
+    #ready = new Ready();
     readonly #language = new LanguageChoice(files, options.language ?? 'en', (language) =>
       this.#drawing?.setLanguage(language),
     );
@@ -63,13 +64,25 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
     #map: Leaflet.Map | null = null;
     #panes: HTMLElement[] = [];
     #drawing: Drawing | null = null;
+    /** Takes the same way as the markers of Leaflet in a zoom: one pixel to the right, or back. */
+    #probe: HTMLElement | null = null;
     #frameId = 0;
+    #isZooming = false;
 
+    /** Each time on a map has its own. */
     get ready(): Promise<void> {
       return this.#ready.promise;
     }
 
     onAdd(map: Leaflet.Map): this {
+      if (!isStraight(L, map)) {
+        const error = new Error(
+          'RNK Map: this Leaflet map does not count in metres to the east and to the north. Give it L.CRS.Simple',
+        );
+        showError(map.getContainer(), error);
+        this.#ready.settle(error);
+        return this;
+      }
       this.#map = map;
       map.getContainer().classList.add('rnk-map');
       map.getContainer().dataset.rnkTheme = this.#theme;
@@ -81,13 +94,15 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
       };
       this.#panes = [paneOf('rnk-map-ground', 150), paneOf('rnk-map-names', 450)];
       const [ground, names] = this.#panes;
+      this.#probe = L.DomUtil.create('div', 'leaflet-zoom-animated', ground);
       this.#drawing = new Drawing({
         ground,
         names,
         files,
-        language: this.#language.first,
-        onSettled: (error) => {
-          if (error !== null) showError(map.getContainer(), error);
+        // The language can be another one by the time when its file is there.
+        language: this.#language.first.then(() => this.#language.current),
+        onOpen: (error) => {
+          showError(map.getContainer(), error);
           this.#ready.settle(error);
         },
       });
@@ -103,7 +118,9 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
       this.#map = null;
       for (const pane of this.#panes) pane.remove();
       this.#panes = [];
-      map.getContainer().querySelector('.rnk-map-error')?.remove();
+      this.#ready.settle(null);
+      this.#ready = new Ready();
+      showError(map.getContainer(), null);
       map.getContainer().classList.remove('rnk-map');
       delete map.getContainer().dataset.rnkTheme;
       return this;
@@ -138,13 +155,15 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
       const points = route?.points ?? [];
       this.#line = { x: points.map(({ x }) => x), y: points.map(({ y }) => y) };
       this.#drawing?.setRoute(this.#line);
-      this.#place();
+      // A zoom draws the route with its next step.
+      if (!this.#isZooming) this.#place();
     }
 
     /** Draws what the map shows now. */
     #place(): void {
       const map = this.#map;
       if (map === null) return;
+      this.#isZooming = false;
       cancelAnimationFrame(this.#frameId);
       const size = map.getSize();
       const center = map.containerPointToLatLng(size.divideBy(2));
@@ -158,19 +177,23 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
       this.#drawing?.place(viewOf(L, map, center, map.getZoom()));
     }
 
-    /** Leaflet moves its tiles and markers to a new zoom by a CSS transition. The canvas draws each step of the same way. */
+    /**
+     * Leaflet moves its tiles and markers to a new zoom by a CSS transition. The canvas draws each step of the same way, up to
+     * the `move` of Leaflet at the end.
+     */
     #zoom({ center, zoom }: Leaflet.ZoomAnimEvent): void {
-      const map = this.#map;
-      if (map === null) return;
+      const [map, probe] = [this.#map, this.#probe];
+      if (map === null || probe === null) return;
+      this.#isZooming = true;
       cancelAnimationFrame(this.#frameId);
       const from = viewOf(L, map, map.containerPointToLatLng(map.getSize().divideBy(2)), map.getZoom());
       const to = viewOf(L, map, L.latLng(center), zoom);
-      let startMs: number | null = null;
-      const step = (nowMs: number): void => {
-        startMs ??= nowMs;
-        const share = Math.min(1, (nowMs - startMs) / ZOOM_MS);
-        this.#drawing?.place(viewBetween(from, to, zoomEase(share)));
-        if (share < 1) this.#frameId = requestAnimationFrame(step);
+      const leftOf = (): number => new DOMMatrix(getComputedStyle(probe).transform).e;
+      const start = Math.round(leftOf());
+      probe.style.transform = `translateX(${1 - start}px)`;
+      const step = (): void => {
+        this.#drawing?.place(viewBetween(from, to, Math.abs(leftOf() - start)));
+        this.#frameId = requestAnimationFrame(step);
       };
       this.#frameId = requestAnimationFrame(step);
     }

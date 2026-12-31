@@ -57,6 +57,7 @@ export class RnkMapView implements MapView {
   /** The points of a `fitBounds` that came before the map had a size. */
   #pendingFit: readonly Point[] | null = null;
   #frameId = 0;
+  #isPlaced = false;
   #isDestroyed = false;
 
   constructor(element: HTMLElement, options: MapOptions) {
@@ -73,8 +74,8 @@ export class RnkMapView implements MapView {
       names: layerIn(this.#box, 'rnk-map-names'),
       files: this.#files,
       language: this.#language.first,
-      onSettled: (error) => {
-        if (error !== null) showError(this.#box, error);
+      onOpen: (error) => {
+        showError(this.#box, error);
         this.#ready.settle(error);
       },
     });
@@ -200,6 +201,7 @@ export class RnkMapView implements MapView {
     this.#drawing.destroy();
     this.#navigation = null;
     this.#box.remove();
+    if (this.#isPlaced) this.#element.style.position = '';
     this.#element.classList.remove('rnk-map');
     delete this.#element.dataset.rnkTheme;
     this.#ready.settle(null);
@@ -246,6 +248,11 @@ export class RnkMapView implements MapView {
   }
 
   #resize(): void {
+    // A CSS reset of the page can be stronger than the style sheet of the map.
+    if (getComputedStyle(this.#element).position === 'static') {
+      this.#element.style.position = 'relative';
+      this.#isPlaced = true;
+    }
     this.#camera.resize(this.#box.clientWidth, this.#box.clientHeight);
     if (this.#hasSize() && this.#pendingFit !== null) {
       this.#camera.show(this.#camera.fit(this.#pendingFit));

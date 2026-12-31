@@ -13,6 +13,8 @@ import { NameLayer } from '../names/name-layer.ts';
 import type { Line } from '../routes/route-line.ts';
 import { isSameView, type View } from './view.ts';
 
+/** After a lost context the drawing tries again this many milliseconds after a failure. */
+const RETRY_MS = 5000;
 /** The view rests when it has not changed for this many milliseconds. */
 const REST_MS = 130;
 /** The renderer smooths the edges itself, and an opaque canvas needs no mixing with the page. */
@@ -24,8 +26,8 @@ export interface DrawingOptions {
   readonly names: HTMLElement;
   readonly files: MapFiles;
   readonly language: Promise<Language>;
-  /** Once: the first picture is there, or it cannot be drawn. */
-  onSettled(error: Error | null): void;
+  /** The first picture is there, or it cannot be drawn. After a lost context the same comes again. */
+  onOpen(error: Error | null): void;
 }
 
 /** What holds video memory. */
@@ -49,9 +51,10 @@ export class Drawing {
   #nameData: NameData | null = null;
   #names: NameChoice | null = null;
   #state: 'waiting' | 'reading' | 'open' | 'over' = 'waiting';
-  #isSettled = false;
+  #hasOpened = false;
   #isAtRest = true;
   #restTimer: ReturnType<typeof setTimeout> | undefined;
+  #retryTimer: ReturnType<typeof setTimeout> | undefined;
   #frameId = 0;
 
   constructor(options: DrawingOptions) {
@@ -141,28 +144,24 @@ export class Drawing {
         this.#nameData = names;
         this.setLanguage(this.#language ?? language);
       }
-      this.#settle(null);
+      this.#hasOpened = true;
+      this.#options.onOpen(null);
     } catch (error) {
       if (this.#isOver()) return;
       this.#fail(error);
     }
   }
 
-  /** Before the first picture a failure is final. After a lost context the next move tries again. */
+  /** Before the first picture a failure is final. After a lost context the drawing tries again. */
   #fail(error: unknown): void {
-    this.#state = this.#isSettled ? 'waiting' : 'over';
-    this.#settle(error instanceof Error ? error : new Error(String(error)));
+    if (this.#hasOpened) this.#retryTimer = setTimeout(() => void this.#open(), RETRY_MS);
+    else this.#state = 'over';
+    this.#options.onOpen(error instanceof Error ? error : new Error(String(error)));
   }
 
   /** `destroy` can come while a file is on its way. */
   #isOver(): boolean {
     return this.#state === 'over';
-  }
-
-  #settle(error: Error | null): void {
-    if (this.#isSettled) return;
-    this.#isSettled = true;
-    this.#options.onSettled(error);
   }
 
   #createSurface(mesh: GroundMesh): Surface {
@@ -209,6 +208,7 @@ export class Drawing {
 
   #close(): void {
     clearTimeout(this.#restTimer);
+    clearTimeout(this.#retryTimer);
     cancelAnimationFrame(this.#frameId);
     this.#frameId = 0;
     this.#isAtRest = true;
@@ -230,9 +230,9 @@ export class Drawing {
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
-      canvas.style.width = `${width / pixelRatio}px`;
-      canvas.style.height = `${height / pixelRatio}px`;
     }
+    canvas.style.width = `${width / pixelRatio}px`;
+    canvas.style.height = `${height / pixelRatio}px`;
     if (this.#isRouteNew) renderer.setRoute(this.#route.x, this.#route.y);
     this.#isRouteNew = false;
     renderer.draw({ view: this.#view, width, height, pixelRatio });
