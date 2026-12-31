@@ -107,6 +107,7 @@ local function showPage()
         action = 'open',
         language = Config.Language,
         theme = Config.Theme,
+        postals = Config.Postals,
         zoom = Config.Zoom,
         clickSetsWaypoint = Config.ClickSetsWaypoint,
         player = player,

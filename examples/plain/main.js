@@ -19,7 +19,7 @@ const units = [
   { id: 'unit-31', name: '31-C', x: -1096, y: -834, z: 20 },
 ];
 
-const map = createMap(document.getElementById('map'), { theme, language });
+const map = createMap(document.getElementById('map'), { theme, language, postals: 'hover' });
 map.fitBounds([...calls, ...units]);
 map.onMarkerClick((id) => {
   const call = calls.find((one) => one.id === id);
@@ -37,6 +37,7 @@ for (const call of calls) {
   button.addEventListener('click', () => choose(call));
   list.append(document.createElement('li'));
   list.lastElementChild.append(button);
+  map.findPostal(call).then(({ code }) => (button.querySelector('small').textContent = `${code}, ${call.place}`));
 }
 
 /** Shows the way of the unit that needs the least time. */

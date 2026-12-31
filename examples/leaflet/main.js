@@ -12,7 +12,7 @@ const map = L.map('map', { crs: L.CRS.Simple, minZoom: -5, maxZoom: 2, attributi
 map.setView([-900, 0], -2);
 
 // Before: L.tileLayer('tiles/{z}/{x}/{y}.png').addTo(map)
-const world = createLeafletLayer(L, { theme, language }).addTo(map);
+const world = createLeafletLayer(L, { theme, language, postals: 'hover' }).addTo(map);
 
 // Everything else of Leaflet works as before.
 const garage = L.marker([-810, 215]).addTo(map).bindTooltip('Garage', { permanent: true, direction: 'top' });

@@ -9,7 +9,7 @@ let waypoint = false;
 const actions = {
   show() {
     navigator.hidden = false;
-    map = createMap(document.getElementById('map'), { zoom: 5 });
+    map = createMap(document.getElementById('map'), { zoom: 5.5, postals: 'always' });
     map.setFollow(true);
     map.onProgress(({ nextTurn, arrived }) => {
       const metres = Math.round(nextTurn.distance / 10) * 10;

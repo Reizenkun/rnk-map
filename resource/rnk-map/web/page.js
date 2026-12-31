@@ -7,6 +7,7 @@ const TEXTS = {
     close: 'Close',
     follow: 'Follow me',
     noRoad: 'No route by road',
+    postal: 'postal',
     m: 'm',
     km: 'km',
     min: 'min',
@@ -17,12 +18,16 @@ const TEXTS = {
     close: 'Закрыть',
     follow: 'Следить за мной',
     noRoad: 'Нет пути по дорогам',
+    postal: 'индекс',
     m: 'м',
     km: 'км',
     min: 'мин',
     numbers: 'ru',
   },
 };
+
+/** Farther away than this many metres a code says nothing about the waypoint. */
+const POSTAL_NEAR_M = 200;
 
 const byId = (id) => document.getElementById(id);
 const page = byId('page');
@@ -32,8 +37,11 @@ const card = byId('card');
 let map = null;
 let texts = TEXTS.en;
 let waypoint = null;
+let hasPostals = false;
+/** The postal code of the waypoint, or an empty text. */
+let postal = '';
 
-function open({ language, theme, zoom, clickSetsWaypoint, player, waypoint: place }) {
+function open({ language, theme, postals, zoom, clickSetsWaypoint, player, waypoint: place }) {
   close();
   texts = TEXTS[language] ?? TEXTS.en;
   byId('clear').textContent = texts.clear;
@@ -42,7 +50,8 @@ function open({ language, theme, zoom, clickSetsWaypoint, player, waypoint: plac
   page.dataset.theme = theme;
   page.hidden = false;
 
-  map = createMap(byId('map'), { language, theme, center: player, zoom });
+  hasPostals = postals === 'hover' || postals === 'always';
+  map = createMap(byId('map'), { language, theme, postals, center: player, zoom });
   map.onFollowChange((isFollowing) => byId('follow').setAttribute('aria-pressed', isFollowing));
   map.onProgress(showProgress);
   if (clickSetsWaypoint) map.onClick(({ x, y }) => post('setWaypoint', { x, y }));
@@ -64,11 +73,15 @@ async function showWaypoint(place) {
   card.hidden = true;
   map.setMarker('waypoint', waypoint);
   const [shownMap, shownWaypoint] = [map, waypoint];
+  // The map was closed or the waypoint changed while a file or the route was on its way.
+  const isOld = () => map !== shownMap || waypoint !== shownWaypoint;
+  const near = hasPostals && waypoint !== null ? await map.findPostal(waypoint).catch(() => null) : null;
+  if (isOld()) return;
+  postal = near !== null && near.distance < POSTAL_NEAR_M ? `${texts.postal} ${near.code}` : '';
   const route = await map.navigateTo(waypoint);
-  // The map was closed or the waypoint changed while the route was on its way.
-  if (route !== null || waypoint === null || map !== shownMap || waypoint !== shownWaypoint) return;
+  if (route !== null || waypoint === null || isOld()) return;
   byId('turn').textContent = texts.noRoad;
-  byId('rest').textContent = '';
+  byId('rest').textContent = postal;
   card.hidden = false;
 }
 
@@ -79,7 +92,7 @@ function showProgress({ distance, duration, nextTurn, arrived }) {
   byId('turn').textContent = isHere
     ? nextTurn.instruction
     : `${lengthText(nextTurn.distance)}: ${nextTurn.instruction}`;
-  byId('rest').textContent = `${lengthText(distance)}, ${minutes} ${texts.min}`;
+  byId('rest').textContent = [lengthText(distance), `${minutes} ${texts.min}`, postal].filter(Boolean).join(', ');
 }
 
 function lengthText(metres) {
@@ -118,7 +131,7 @@ window.addEventListener('keydown', ({ key }) => {
 });
 
 // Without the game ---------------------------------------------------------------------------------------------------------
-// In a normal browser the page opens by itself, so you can work on it: ?theme=light&language=ru
+// In a normal browser the page opens by itself, so you can work on it: ?theme=light&language=ru&postals=always
 
 const isBrowser = typeof GetParentResourceName !== 'function';
 
@@ -133,6 +146,7 @@ else {
   open({
     language: query.get('language') ?? 'en',
     theme: query.get('theme') ?? 'dark',
+    postals: query.get('postals') ?? 'hover',
     zoom: Number(query.get('zoom') ?? 4.5),
     clickSetsWaypoint: true,
     player: { x: 215, y: -810, z: 30, heading: 160 },

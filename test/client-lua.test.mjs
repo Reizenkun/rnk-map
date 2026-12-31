@@ -42,8 +42,10 @@ test('the command opens the map with the player and closes it again', () => {
 
   run('Game.waypoint = { x = 100.0, y = 200.0 } Game.commands.map()');
   assert.equal(
-    run("local m = Game.last('open') return Game.focus, m.theme, m.player.x, m.player.heading, m.waypoint.x"),
-    'true dark 10.0 90.0 100.0',
+    run(
+      "local m = Game.last('open') return Game.focus, m.theme, m.postals, m.player.x, m.player.heading, m.waypoint.x",
+    ),
+    'true dark hover 10.0 90.0 100.0',
   );
   run('Game.commands.map()');
   assert.equal(
