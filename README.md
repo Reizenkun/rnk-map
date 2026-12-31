@@ -114,7 +114,7 @@ CreateThread(function()
 end)
 ```
 
-All places are `{ x, y }` in metres, the same numbers that `GetEntityCoords` gives. The arrow glides from one position to the next, so five positions in a second are enough. Send them only while your page shows the map.
+All places are `{ x, y }` in metres, the same numbers that `GetEntityCoords` gives. The arrow glides from one position to the next, so five positions in a second are enough. This example keeps the map on the screen all the time. If your page opens and closes, send them only while it shows the map.
 
 A small navigator that you can put on your server is in [examples/fivem](examples/fivem/rnk-map-example). A phone needs a few more details: see [docs/integration.md](docs/integration.md).
 
@@ -193,6 +193,8 @@ const world = createLeafletLayer(L, { theme: 'dark' }).addTo(map);
 ```
 
 Your markers, popups, zooms and events stay as they are. The layer reads the scale from your map. The one condition: the places of your map are `[y, x]` in metres of the game, as `L.latLng(coords.y, coords.x)`. If your map counts in other units, read [docs/integration.md](docs/integration.md#a-leaflet-map-with-other-units).
+
+For a new Leaflet map use `L.CRS.Simple` and set `minZoom: -6`, or use the CRS from [docs/integration.md](docs/integration.md#a-leaflet-map-with-other-units).
 
 Your own tiles still work together with the layer. A satellite layer, for example, covers the drawing, and the names stay on top of it. This project ships no satellite tiles. See [docs/integration.md](docs/integration.md#your-own-tiles-with-the-layer).
 
@@ -284,7 +286,7 @@ You need Node 22.18 or newer.
 
 ```sh
 npm install
-npm run data     # the map files from the latest release
+npm run data     # the map files from the release of this version
 npm run build    # dist/ and release/
 npm start        # the page of the resource and the examples in your browser
 npm run check    # format, types, tests and build

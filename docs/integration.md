@@ -37,7 +37,17 @@ const { createMap } = await import(/* @vite-ignore */ 'https://cfx-nui-rnk-map/w
 
 In webpack it is `/* webpackIgnore: true */`. A normal `import ... from 'https://...'` at the top of a file also works in most bundlers when you mark the address as external.
 
-In your normal browser there is no address `cfx-nui-rnk-map`. Take another one for the development, as [examples/react](../examples/react) does with the file `.env.development`.
+## Work outside the game
+
+In your normal browser there is no address `cfx-nui-rnk-map`. Serve the folder `rnk-map` of the release with a static web server that sends `Access-Control-Allow-Origin: *`. Run this command in the folder that holds `rnk-map`:
+
+```sh
+npx http-server rnk-map --cors -p 8080
+```
+
+Import `http://localhost:8080/web/rnk-map.js` and link `http://localhost:8080/web/rnk-map.css`. The map finds `data` beside the library. Open your page over http, not as a file.
+
+[examples/react](../examples/react) changes between the two addresses with the file `.env.development`.
 
 ## Vue and Svelte
 
@@ -61,7 +71,9 @@ end)
 
 ## A Leaflet map with other units
 
-The layer needs places as `[y, x]` in metres. It reads the scale from the map, so your zooms and your `L.Transformation` can stay as they are. A CRS like this one, which many maps of the game use, works without a change:
+The layer needs places as `[y, x]` in metres. It reads the scale from the map, so your zooms and your `L.Transformation` can stay as they are. The x axis must go straight to the east and the y axis straight to the north, each with an even scale: the layer refuses a turned map and a projection of the earth, such as the one that Leaflet takes without the option `crs`.
+
+A CRS like this one, which many maps of the game use, works without a change:
 
 ```js
 const crs = L.extend({}, L.CRS.Simple, {

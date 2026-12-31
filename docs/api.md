@@ -33,13 +33,13 @@ Each step shows half as much of the world. The zoom can be any number up to 7, f
 
 ## View
 
-|                              |                                                                                                                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `map.ready`                  | A promise. It settles when the first picture is on the screen, and fails when a file or WebGL2 is missing. You need not wait for it: every other function works at once. |
-| `map.getView()`              | `{ center, zoom }`                                                                                                                                                       |
-| `map.setView(center, zoom?)` | Glides to a place.                                                                                                                                                       |
-| `map.fitBounds(points)`      | Glides to the view that shows all points.                                                                                                                                |
-| `map.setFollow(enabled)`     | Keeps the player in the middle. It ends when the user drags the map, and with `setView` and `fitBounds`.                                                                 |
+|                              |                                                                                                                                                                                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `map.ready`                  | A promise. It settles when the first picture is on the screen, and fails when a file or WebGL2 is missing. It does not settle while the element has no height. You need not wait for it: every other function works at once. |
+| `map.getView()`              | `{ center, zoom }`                                                                                                                                                                                                           |
+| `map.setView(center, zoom?)` | Glides to a place.                                                                                                                                                                                                           |
+| `map.fitBounds(points)`      | Glides to the view that shows all points.                                                                                                                                                                                    |
+| `map.setFollow(enabled)`     | Keeps the player in the middle. It ends when the user drags the map, and with `setView` and `fitBounds`.                                                                                                                     |
 
 ## Markers and the player
 
@@ -60,7 +60,7 @@ A marker has these fields:
 
 Give the same element as `icon` each time when a marker only moves. A new element makes the marker anew.
 
-`heading` is what `GetEntityHeading` gives. Without it the player is a dot. Give `z` too: it tells a bridge from the road below when a route starts.
+`heading` is in degrees as `GetEntityHeading` gives it: 0 is north, 90 is west. Without it the player is a dot. Give `z` too: it tells a bridge from the road below when a route starts.
 
 ## Routes
 
@@ -78,6 +78,8 @@ Give the same element as `icon` each time when a marker only moves. A new elemen
 | `duration`       | Seconds.                                      |
 | `points`         | The line.                                     |
 | `nextTurn`       | `{ at, distance, kind, street, instruction }` |
+
+In `nextTurn`, `at` is the place of the turn, `distance` the metres to it and `street` the street after the turn. `street` is empty when that road has no name.
 
 `kind` is `left`, `right`, `slight-left`, `slight-right`, `back`, `exit`, `merge` or `arrive`. `instruction` is the turn as a sentence in the language of the map.
 
@@ -110,4 +112,4 @@ import { createLeafletLayer } from 'https://cfx-nui-rnk-map/web/rnk-map-leaflet.
 const world = createLeafletLayer(L, { theme, language, dataUrl }).addTo(map);
 ```
 
-`L` is the Leaflet of your page, version 1.9. The layer is a normal layer of Leaflet with these additions: `ready`, `setTheme`, `setLanguage`, `findRoute` and `setRoute`. They do the same as above. Remove the layer, or call `map.remove()`, to give the video memory back.
+`L` is the Leaflet of your page, version 1.9. The layer is a normal layer of Leaflet with these additions: `ready`, `setTheme`, `setLanguage`, `findRoute` and `setRoute`. They do the same as above. When you add the layer again after you removed it, it has a new `ready`. Remove the layer, or call `map.remove()`, to give the video memory back.
