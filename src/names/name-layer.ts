@@ -1,48 +1,47 @@
 /**
- * Puts the names on the map as text of the browser. Each name is a small layer of its own that only moves and fades, so the
- * browser paints it once. The layer is an HTML element with an `<svg>` in it: a transform on the `<svg>` itself would lay its
- * text out again in every frame.
+ * Puts the names on the map as text of the browser. Each name is a small layer of its own that only moves, grows and fades,
+ * so the browser paints it once. While the map is dragged only the sheet with all names moves.
  */
 import { toScreen, type View } from '../view/view.ts';
-import { NAME_STYLES, type MapName } from './choice.ts';
+import { NAME_STYLES, growthOf, type MapName } from './choice.ts';
 import type { Fade } from './fade.ts';
 
-const SVG = 'http://www.w3.org/2000/svg';
+/** The element of a name, and what it shows now: to set a style again costs time in each frame. */
+interface Layer {
+  readonly element: HTMLElement;
+  opacity: number;
+  /** The size that its letters are painted in, as `growthOf` gives it. */
+  growth: number;
+}
 
 function createName({ kind, lines, angle }: MapName): HTMLElement {
   const { weight, sizePx, lineHeightPx } = NAME_STYLES[kind];
   const element = document.createElement('div');
   element.className = `rnk-map-name rnk-map-name-${kind}`;
-  const text = document.createElementNS(SVG, 'text');
-  text.setAttribute('font-weight', String(weight));
-  text.setAttribute('font-size', String(sizePx));
-  lines.forEach((line, i) => {
-    const part = document.createElementNS(SVG, 'tspan');
-    part.setAttribute('x', '0');
-    part.setAttribute('y', String((i - (lines.length - 1) / 2) * lineHeightPx));
-    part.textContent = line;
-    text.append(part);
-  });
   // The turn is inside the layer, so the browser paints turned letters and not a turned picture of letters.
-  if (angle !== 0) text.setAttribute('transform', `rotate(${angle})`);
-  const picture = document.createElementNS(SVG, 'svg');
-  picture.append(text);
-  element.append(picture);
+  const text = document.createElement('span');
+  text.style.cssText = `font-weight:${weight};line-height:${lineHeightPx / sizePx};transform:translate(-50%,-50%) rotate(${angle}deg)`;
+  text.textContent = lines.join('\n');
+  element.append(text);
   return element;
 }
 
 export class NameLayer {
-  readonly #host: HTMLElement;
-  /** The element of each name and the opacity it has: to set a style again costs time in each frame. */
-  readonly #layers = new Map<MapName, { element: HTMLElement; opacity: number }>();
+  /** Holds the names. In a drag only this element moves. */
+  readonly #sheet = document.createElement('div');
+  readonly #layers = new Map<MapName, Layer>();
+  /** The view that the names stand in. The sheet carries the way from there. */
+  #view: View | null = null;
 
   constructor(host: HTMLElement) {
-    this.#host = host;
+    this.#sheet.className = 'rnk-map-sheet';
+    host.append(this.#sheet);
   }
 
   /**
    * At rest the names stand on whole pixels of the screen, and so does a name that comes: the browser keeps the picture of
-   * the first place, and one between two pixels stays soft.
+   * the first place, and one between two pixels stays soft. While the zoom changes, that picture is stretched. Its letters
+   * are painted in the new size at rest.
    */
   draw(view: View, names: ReadonlyMap<MapName, Fade>, isAtRest: boolean): void {
     for (const [name, { element }] of this.#layers) {
@@ -50,19 +49,38 @@ export class NameLayer {
       element.remove();
       this.#layers.delete(name);
     }
+    const isDrag = !isAtRest && this.#view?.scaleX === view.scaleX && this.#view.scaleY === view.scaleY;
+    if (this.#view === null || !isDrag) this.#view = view;
+    const way = {
+      left: (this.#view.x - view.x) * view.scaleX + (view.width - this.#view.width) / 2,
+      top: (view.y - this.#view.y) * view.scaleY + (view.height - this.#view.height) / 2,
+    };
+    this.#sheet.style.transform = `translate(${way.left}px, ${way.top}px)`;
     for (const [name, fade] of names) {
       let layer = this.#layers.get(name);
-      const steps = isAtRest || layer === undefined || fade.opacity < 1 ? devicePixelRatio : 100;
+      const isNew = layer === undefined;
       if (layer === undefined) {
-        layer = { element: createName(name), opacity: 1 };
+        layer = { element: createName(name), opacity: 1, growth: 0 };
         this.#layers.set(name, layer);
-        this.#host.append(layer.element);
+        this.#sheet.append(layer.element);
       }
-      const { left, top } = toScreen(view, name.x, name.y);
-      layer.element.style.transform = `translate(${Math.round(left * steps) / steps}px, ${Math.round(top * steps) / steps}px)`;
+      if (isNew || !isDrag) this.#place(layer, name, view, way, isNew || isAtRest);
       if (layer.opacity === fade.opacity) continue;
       layer.opacity = fade.opacity;
       layer.element.style.opacity = String(fade.opacity);
     }
+  }
+
+  #place(layer: Layer, name: MapName, view: View, way: { left: number; top: number }, isSharp: boolean): void {
+    const { style } = layer.element;
+    const growth = growthOf(name, view);
+    if (isSharp && layer.growth !== growth) {
+      layer.growth = growth;
+      style.fontSize = `${NAME_STYLES[name.kind].sizePx * growth}px`;
+    }
+    const steps = isSharp ? devicePixelRatio : 100;
+    const { left, top } = toScreen(view, name.x, name.y);
+    const [x, y] = [Math.round(left * steps) / steps - way.left, Math.round(top * steps) / steps - way.top];
+    style.transform = `translate(${x}px, ${y}px) scale(${growth / layer.growth})`;
   }
 }

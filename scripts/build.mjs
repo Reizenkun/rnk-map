@@ -10,8 +10,10 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writ
 import { join, relative, sep } from 'node:path';
 import { build } from 'esbuild';
 import { zipSync } from 'fflate';
+import { readGround } from '../src/data/ground-file.ts';
 import { DATA_FILES, ROOT, hasData } from './data-files.mjs';
 import { nameFile } from './name-file.mjs';
+import { withRoadWidths } from './road-widths.mjs';
 import { digestOf } from './take-data.mjs';
 
 const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
@@ -37,10 +39,13 @@ await build({
 
 writeTypes();
 cpSync(join(ROOT, 'resource', 'rnk-map'), resource, { recursive: true });
+for (const name of readdirSync(join(ROOT, 'data')).filter((file) => /\.(bin|json)$/.test(file))) {
+  cpSync(join(ROOT, 'data', name), join(dist, 'data', name));
+}
 if (hasData()) {
-  for (const name of readdirSync(join(ROOT, 'data')).filter((file) => /\.(bin|json)$/.test(file))) {
-    cpSync(join(ROOT, 'data', name), join(dist, 'data', name));
-  }
+  const [ground, labels] = ['ground.bin', 'labels.json'].map((name) => readFileSync(join(ROOT, 'data', name)));
+  const names = withRoadWidths(JSON.parse(labels), readGround(Uint8Array.from(ground).buffer));
+  writeFileSync(join(dist, 'data', 'labels.json'), JSON.stringify(names));
 }
 cpSync(dist, join(resource, 'web'), { recursive: true });
 for (const name of ['LICENSE', 'NOTICE.md']) cpSync(join(ROOT, name), join(resource, name));

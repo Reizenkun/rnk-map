@@ -37,6 +37,7 @@
   --rnk-map-name-road: #6a665d;
   --rnk-map-name-water: #3f7fa8;
   --rnk-map-name-nature: #5d7a4a;
+  --rnk-map-name-postal: #8d877b;
   --rnk-map-name-halo: rgba(255, 255, 255, 0.92);
 
   --rnk-map-route: #2f7bf6;
@@ -73,6 +74,7 @@
   --rnk-map-name-road: #b4b8c1;
   --rnk-map-name-water: #7fb0d8;
   --rnk-map-name-nature: #9dbb93;
+  --rnk-map-name-postal: #8a919e;
   --rnk-map-name-halo: rgba(20, 23, 29, 0.88);
 
   --rnk-map-route: #4c93ff;
@@ -98,7 +100,8 @@
 
 .rnk-map-ground,
 .rnk-map-names,
-.rnk-map-markers {
+.rnk-map-markers,
+.rnk-map-hovers {
   position: absolute;
   top: 0;
   left: 0;
@@ -115,50 +118,77 @@
   display: block;
 }
 
-.rnk-map-names {
+.rnk-map-names,
+.rnk-map-hovers {
   font-family: var(--rnk-map-font);
   pointer-events: none;
 }
 
 /* Each name is a layer of its own: a move then paints nothing. */
+.rnk-map-sheet,
 .rnk-map-name {
   position: absolute;
   top: 0;
   left: 0;
+  width: 0;
+  height: 0;
   will-change: transform, opacity;
 }
 
-/* 1 px and not 0: an older Chromium paints nothing of an empty `<svg>`. */
-.rnk-map-name svg {
-  display: block;
-  width: 1px;
-  height: 1px;
-  overflow: visible;
+/* Eight shadows stand around the letters like a line. The unit `em` lets them grow with the name. */
+.rnk-map-name span {
+  position: absolute;
+  color: var(--rnk-map-name);
+  text-align: center;
+  white-space: pre;
+  text-shadow:
+    0.12em 0 var(--rnk-map-name-halo),
+    -0.12em 0 var(--rnk-map-name-halo),
+    0 0.12em var(--rnk-map-name-halo),
+    0 -0.12em var(--rnk-map-name-halo),
+    0.085em 0.085em var(--rnk-map-name-halo),
+    0.085em -0.085em var(--rnk-map-name-halo),
+    -0.085em 0.085em var(--rnk-map-name-halo),
+    -0.085em -0.085em var(--rnk-map-name-halo);
 }
 
-.rnk-map-name text {
-  fill: var(--rnk-map-name);
-  stroke: var(--rnk-map-name-halo);
-  stroke-width: 3px;
-  stroke-linejoin: round;
-  paint-order: stroke;
-  text-anchor: middle;
-  dominant-baseline: central;
+.rnk-map-name-road span {
+  color: var(--rnk-map-name-road);
 }
 
-.rnk-map-name-road text {
-  fill: var(--rnk-map-name-road);
-  stroke-width: 2.6px;
-}
-
-.rnk-map-name-water text {
-  fill: var(--rnk-map-name-water);
-  stroke: none;
+.rnk-map-name-water span {
+  color: var(--rnk-map-name-water);
   font-style: italic;
+  text-shadow: none;
 }
 
-.rnk-map-name-nature text {
-  fill: var(--rnk-map-name-nature);
+.rnk-map-name-nature span {
+  color: var(--rnk-map-name-nature);
+}
+
+.rnk-map-name-postal span {
+  color: var(--rnk-map-name-postal);
+}
+
+/* The label at the cursor has the colours of a name and of the light around it. */
+.rnk-map-hover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 3px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--rnk-map-name);
+  white-space: nowrap;
+  background: var(--rnk-map-name-halo);
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  will-change: transform;
+}
+
+.rnk-map-hover[hidden] {
+  display: none;
 }
 
 /* A marker is a point. Its picture stands in the middle of it, and the text hangs under the picture. */

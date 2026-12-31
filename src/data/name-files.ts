@@ -1,4 +1,7 @@
-/** Reads the names of the map: `labels.json` with English and Russian, and `names.<code>.json` for another language. */
+/**
+ * Reads the texts of the map: `labels.json` with the names in English and Russian, `names.<code>.json` for another language,
+ * and `postals.json`.
+ */
 
 export type PlaceKind = 'city' | 'town' | 'district' | 'nature' | 'water' | 'place';
 /** A name in English and in Russian. */
@@ -14,7 +17,10 @@ export interface Place {
   readonly until?: number;
 }
 
-/** A place where a street can carry its name. `street` is its index in `streets`, `angle` the slant in degrees. */
+/**
+ * A place where a street can carry its name. `street` is its index in `streets`, `angle` the slant in degrees, `width` the
+ * metres of road that the letters can stand on.
+ */
 export type StreetSpot = readonly [
   street: number,
   x: number,
@@ -22,6 +28,7 @@ export type StreetSpot = readonly [
   angle: number,
   zoom: number,
   roadClass: number,
+  width?: number,
 ];
 
 export interface NameData {
@@ -42,6 +49,15 @@ export function readNames(file: unknown): NameData {
   if (!Array.isArray(places) || !Array.isArray(streets) || !Array.isArray(spots))
     throw new Error('this is not a file of names');
   return { places, streets, spots };
+}
+
+/** A postal code and its place in metres. */
+export type PostalCode = readonly [code: string, x: number, y: number];
+
+export function readPostals(file: unknown): readonly PostalCode[] {
+  if (!Array.isArray(file) || !file.every((one) => Array.isArray(one) && one.length === 3))
+    throw new Error('this is not a file of postal codes');
+  return file as PostalCode[];
 }
 
 /** A language of your own: docs/language.md. */
