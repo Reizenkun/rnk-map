@@ -38,7 +38,7 @@ function GarageMap({ theme }) {
   useEffect(() => {
     if (map === null) return;
     map.setPlayer(PLAYER);
-    for (const { id, name, x, y } of GARAGES) map.setMarker(id, { x, y, label: name });
+    for (const { id, x, y } of GARAGES) map.setMarker(id, { x, y });
     return map.onMarkerClick(setChosen);
   }, [map]);
 
