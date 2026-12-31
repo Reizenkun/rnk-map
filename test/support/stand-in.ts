@@ -1,5 +1,5 @@
 /** Small map files for the tests, in the form of the real ones (docs/data-files.md). So the tests need no release. */
-import type { NameData } from '../../src/data/name-files.ts';
+import type { NameData, PostalCode } from '../../src/data/name-files.ts';
 
 interface Shapes {
   readonly name: string;
@@ -107,7 +107,7 @@ export function roadFile(
   return join([new TextEncoder().encode('GTAR'), words, Uint8Array.from([...text, ...nodeBytes, ...edgeBytes])]);
 }
 
-/** An island with a city, and a square of streets with names. For the check in the browser. */
+/** An island with a city, a square of streets with names, and postal codes. For the check in the browser. */
 export const ISLAND = {
   ground: groundFile([
     { name: 'land', form: 'mesh', chunks: [[-2000, -3000, 2000, -3000, 0, 6000]], shades: [100, 100, 100] },
@@ -136,6 +136,11 @@ export const ISLAND = {
     version: 1,
     places: [{ kind: 'city', text: ['Island City', 'Город на острове'], x: 0, y: -1000, zoom: 0 }],
     streets: [['First St', 'Первая улица']],
-    spots: [[0, -500, -1000, 90, 2, 1]],
+    spots: [[0, -500, -1000, 90, 2, 1, 12]],
   } satisfies NameData & { version: number },
+  postals: [
+    ['101', -450, -1450],
+    ['102', 0, -1450],
+    ['103', 450, -1000],
+  ] satisfies PostalCode[],
 };

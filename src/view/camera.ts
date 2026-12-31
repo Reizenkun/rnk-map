@@ -1,6 +1,6 @@
 /** Where the map looks. Pure numbers: it knows no element and no time. */
 import type { Point } from '../api.ts';
-import { scaleAt, toScreen, zoomOf, type View } from './view.ts';
+import { scaleAt, toScreen, toWorld, zoomOf, type View } from './view.ts';
 
 /** The world in metres. The middle of the map stays inside it. */
 const WORLD = { west: -4000, east: 4500, south: -4000, north: 8400 };
@@ -64,8 +64,7 @@ export class Camera {
 
   /** The place under a pixel of the box. */
   toWorld(left: number, top: number): Point {
-    const scale = scaleAt(this.#zoom);
-    return { x: this.#x + (left - this.#width / 2) / scale, y: this.#y - (top - this.#height / 2) / scale };
+    return toWorld(this.view, left, top);
   }
 
   /** Moves the picture by pixels. */

@@ -1,7 +1,14 @@
 /** Finds and loads the map files. Every failure is an error that names the address. */
 import { RoadGraph } from '../routes/road-graph.ts';
 import { readGround, type GroundMesh } from './ground-file.ts';
-import { readLanguage, readNames, type LanguageFile, type NameData } from './name-files.ts';
+import {
+  readLanguage,
+  readNames,
+  readPostals,
+  type LanguageFile,
+  type NameData,
+  type PostalCode,
+} from './name-files.ts';
 
 const DATA_FOLDER = 'data/';
 
@@ -41,6 +48,10 @@ export class MapFiles {
 
   names(): Promise<NameData> {
     return this.#keep('labels.json', async (answer) => readNames(await answer.json()));
+  }
+
+  postals(): Promise<readonly PostalCode[]> {
+    return this.#keep('postals.json', async (answer) => readPostals(await answer.json()));
   }
 
   roads(): Promise<RoadGraph> {

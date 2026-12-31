@@ -1,7 +1,8 @@
 /** The map of `createMap`: it joins the camera, the drawing, the markers, the player and the routes. */
-import type { MapOptions, MapView, Marker, Player, Point, Progress, Route, Theme } from '../api.ts';
+import type { MapOptions, MapView, Marker, Player, Point, Postal, PostalMode, Progress, Route, Theme } from '../api.ts';
 import { filesOf, type MapFiles } from '../data/files.ts';
 import { LanguageChoice } from '../names/language.ts';
+import { nearestPostal } from '../names/postals.ts';
 import { findRoute, planRoute, routeOf } from '../routes/planner.ts';
 import { Camera } from './camera.ts';
 import { Drawing } from './drawing.ts';
@@ -69,17 +70,23 @@ export class RnkMapView implements MapView {
     this.#language = new LanguageChoice(this.#files, options.language ?? 'en', (language) =>
       this.#drawing.setLanguage(language),
     );
+    const [ground, names, markers, hover] = ['ground', 'names', 'markers', 'hovers'].map((name) =>
+      layerIn(this.#box, `rnk-map-${name}`),
+    );
     this.#drawing = new Drawing({
-      ground: layerIn(this.#box, 'rnk-map-ground'),
-      names: layerIn(this.#box, 'rnk-map-names'),
+      ground,
+      names,
+      hover,
+      box: this.#box,
       files: this.#files,
+      postals: options.postals ?? 'off',
       language: this.#language.first,
       onOpen: (error) => {
         showError(this.#box, error);
         this.#ready.settle(error);
       },
     });
-    this.#markers = new Markers(layerIn(this.#box, 'rnk-map-markers'));
+    this.#markers = new Markers(markers);
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     this.#motion = new Motion(this.#camera, () => reducedMotion.matches || !this.#drawing.isOpen);
     this.#gestures = this.#createGestures();
@@ -141,6 +148,10 @@ export class RnkMapView implements MapView {
     return findRoute(this.#files, from, to, () => this.#language.current);
   }
 
+  async findPostal(point: Point): Promise<Postal | null> {
+    return nearestPostal(await this.#files.postals(), point);
+  }
+
   setRoute(route: Pick<Route, 'points'> | null): void {
     this.#navigationCall += 1;
     this.#navigation = null;
@@ -174,6 +185,10 @@ export class RnkMapView implements MapView {
 
   setLanguage(language: string): Promise<void> {
     return this.#language.set(language);
+  }
+
+  setPostals(mode: PostalMode): void {
+    this.#drawing.setPostals(mode);
   }
 
   onClick(handler: (point: Point) => void): () => void {

@@ -4,7 +4,8 @@
  * The search is A* over arcs, not over nodes. So it knows from where a crossing is entered, and a turn can cost time. The
  * rest of the way is estimated as a straight line at top speed, which is never too much.
  */
-import type { Player } from '../api.ts';
+import type { Player, Point } from '../api.ts';
+import type { NameText } from '../data/name-files.ts';
 import { MinHeap } from './heap.ts';
 import { RoadGrid, radiansOf, type RoadSpot } from './road-grid.ts';
 import { RoadNet, TOP_SPEED } from './road-net.ts';
@@ -61,7 +62,14 @@ export class RoadGraph {
 
   /** The nearest place on a road, or `null` when none is within `reach` metres. The height and the heading help to choose. */
   nearest(place: Player, reach: number): RoadSpot | null {
-    return this.#grid.nearest(place, reach);
+    return this.#grid.nearest(place, reach, (edge) => this.net.isReached(edge));
+  }
+
+  /** The nearest street with a name, or `null` when none is within `reach` metres. */
+  nearestStreet(place: Point, reach: number): NameText | null {
+    const { names, street } = this.net.file;
+    const spot = this.#grid.nearest(place, reach, (edge) => street[edge] !== 0);
+    return spot === null ? null : names[street[spot.edge] - 1];
   }
 
   /** The fastest route, or `null` when no open way leads there. `heading` is that of a player who drives at the start. */

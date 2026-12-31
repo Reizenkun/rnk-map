@@ -10,8 +10,11 @@ export interface Point {
 
 export type Theme = 'light' | 'dark';
 
+/** `hover`: the code of the plot under the cursor, with the nearest street. `always`: the codes stand on the map. */
+export type PostalMode = 'off' | 'hover' | 'always';
+
 export interface MapOptions {
-  /** The folder that holds `ground.bin`, `labels.json` and `roads.bin`. Default: the folder `data` beside the library. */
+  /** The folder that holds `ground.bin`, `labels.json`, `postals.json` and `roads.bin`. Default: the folder `data` beside the library. */
   dataUrl?: string;
   /** The first view. Default: the whole island. */
   center?: Point;
@@ -20,6 +23,8 @@ export interface MapOptions {
   theme?: Theme;
   /** `en`, `ru`, or the code of a language file `names.<code>.json` in the data folder. Default: `en`. */
   language?: string;
+  /** The postal codes. Default: `off`. */
+  postals?: PostalMode;
 }
 
 export interface Marker extends Point {
@@ -34,6 +39,15 @@ export interface Marker extends Point {
 export interface Player extends Point {
   /** Degrees counter-clockwise from north, as `GetEntityHeading` gives them. Without it the player is a dot. */
   heading?: number;
+}
+
+/** A postal code. */
+export interface Postal {
+  code: string;
+  /** The place of the code on the map. */
+  at: Point;
+  /** Metres from the point that was asked for. */
+  distance: number;
 }
 
 export type TurnKind = 'left' | 'right' | 'slight-left' | 'slight-right' | 'back' | 'exit' | 'merge' | 'arrive';
@@ -88,6 +102,8 @@ export interface MapView {
    * nothing on the map.
    */
   findRoute(from: Point, to: Point): Promise<Route | null>;
+  /** The nearest postal code, however far away it is. `null` only when the file has no codes. */
+  findPostal(point: Point): Promise<Postal | null>;
   /** Shows a route that stays as it is. `null` removes it. Ends `navigateTo`. */
   setRoute(route: Pick<Route, 'points'> | null): void;
   /**
@@ -98,6 +114,7 @@ export interface MapView {
   /** Reads the colours again too: call it after a change of the CSS variables. */
   setTheme(theme: Theme): void;
   setLanguage(language: string): Promise<void>;
+  setPostals(mode: PostalMode): void;
   /** A click on the map, but not on a marker. Each `on` function answers a function that removes the handler. */
   onClick(handler: (point: Point) => void): () => void;
   onMarkerClick(handler: (id: string) => void): () => void;

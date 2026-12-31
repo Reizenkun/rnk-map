@@ -5,3 +5,4 @@ pictures/
 # The map files come from the release, never from git: see NOTICE.md.
 data/*
 !data/README.md
+!data/postals.json

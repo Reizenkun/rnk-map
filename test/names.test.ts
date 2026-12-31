@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { MapFiles } from '../src/data/files.ts';
-import { NameChoice, chooseNames, namesOf } from '../src/names/choice.ts';
-import { LanguageChoice } from '../src/names/language.ts';
+import { RoadGraph } from '../src/routes/road-graph.ts';
+import { NameChoice, chooseNames, growthOf, namesOf, postalNamesOf } from '../src/names/choice.ts';
+import { DEFAULT_LANGUAGE, LanguageChoice } from '../src/names/language.ts';
+import { nearestPostal, plotText } from '../src/names/postals.ts';
 import { scaleAt, type View } from '../src/view/view.ts';
+import { ISLAND } from './support/stand-in.ts';
 
 const DATA = {
   places: [
@@ -52,6 +55,89 @@ test('the important name gets the place, and its own zooms decide when it shows'
   assert.deepEqual(shownAt(2.1).slice(0, 2), ['Los Santos', 'Chiliad Mountain State Wilderness']);
   assert.equal(shownAt(2.1).filter((name) => name === 'Alta St').length, 1);
   assert.ok(shownAt(3.4).includes('Little Seoul') && !shownAt(3.4).includes('Los Santos'));
+});
+
+test('the name of a street grows with the zoom, and never past its road', async () => {
+  const sizeAt = (width: number, zoom: number): number => {
+    const data = { ...DATA, spots: [[0, 0, 0, 0, 2, 3, width]] } as const;
+    const name = namesOf(data, DEFAULT_LANGUAGE, measure).find(({ kind }) => kind === 'road')!;
+    return 10.5 * growthOf(name, viewAt(0, 0, zoom));
+  };
+  assert.deepEqual(
+    [3, 4.75].map((zoom) => sizeAt(25, zoom)),
+    [10.5, 10.5],
+  );
+  assert.ok(Math.abs(sizeAt(25, 7) - 18.9) < 0.01 && sizeAt(25, 8) === sizeAt(25, 7));
+  for (const width of [0, 5, 8, 12, 25]) {
+    let last = 10.5;
+    for (let zoom = 4.5; zoom <= 7; zoom += 0.05) {
+      const size = sizeAt(width, zoom);
+      assert.ok(size >= last && size < last * 1.05, 'no jump and no way back');
+      assert.ok(size === 10.5 || size <= width * scaleAt(zoom), `${size} px on a road of ${width} m at zoom ${zoom}`);
+      last = size;
+    }
+  }
+});
+
+test('a larger name takes more room', () => {
+  const two = {
+    ...DATA,
+    places: [],
+    streets: [
+      ['Elm St', ''],
+      ['Oak St', ''],
+    ],
+  } as const;
+  const at = (zoom: number, apart: number): number => {
+    const x = apart / scaleAt(zoom);
+    const names = namesOf(
+      {
+        ...two,
+        spots: [
+          [0, 0, 0, 0, 2, 1],
+          [1, x, 0, 0, 2, 1],
+        ],
+      },
+      DEFAULT_LANGUAGE,
+      measure,
+    );
+    return chooseNames(names, viewAt(0, 0, zoom), () => false).size;
+  };
+  assert.deepEqual([at(4, 60), at(7, 60), at(7, 90)], [2, 1, 2]);
+});
+
+test('the postal codes come near, and only where the names leave room', () => {
+  const codes = postalNamesOf(
+    [
+      ['8001', 0, 2],
+      ['8002', 200, 0],
+    ],
+    measure,
+  );
+  const names = [...namesOf(DATA, DEFAULT_LANGUAGE, measure), ...codes];
+  const codesAt = (zoom: number): string[] =>
+    [...chooseNames(names, viewAt(0, 0, zoom), () => false)]
+      .filter(({ kind }) => kind === 'postal')
+      .map(({ lines }) => lines[0]);
+
+  // Little Seoul stands on the first code.
+  assert.deepEqual([codesAt(4.5), codesAt(6)], [[], ['8002']]);
+});
+
+test('the nearest postal code, and its text with the street under the cursor', () => {
+  const roads = new RoadGraph(ISLAND.roads);
+  const textAt = (x: number, y: number): string => plotText(ISLAND.postals, roads, DEFAULT_LANGUAGE, { x, y });
+
+  assert.deepEqual(nearestPostal(ISLAND.postals, { x: 0, y: -1550 }), {
+    code: '102',
+    at: { x: 0, y: -1450 },
+    distance: 100,
+  });
+  assert.equal(nearestPostal([], { x: 0, y: 0 }), null);
+  assert.deepEqual([textAt(-450, -1440), textAt(10, -1440)], ['101, First St', '102, Second St']);
+  // A code without a street in reach, and the open sea.
+  assert.equal(plotText([['104', 0, -1000]], roads, DEFAULT_LANGUAGE, { x: 0, y: -1000 }), '104');
+  assert.equal(textAt(-450, -1800), '');
 });
 
 test('a long name breaks into lines', async () => {
@@ -115,6 +201,8 @@ test('a file is read once for all maps, and again after a failure', async () => 
   await assert.rejects(files.names(), /cannot load https:\/\/map\/data\/labels\.json: the answer is 404/);
   answerWith({ 'https://map/data/labels.json': { version: 2 } });
   await assert.rejects(files.names(), /cannot use https:\/\/map\/data\/labels\.json: the file has version 2/);
+  answerWith({ 'https://map/data/postals.json': [['8001', 1]] });
+  await assert.rejects(files.postals(), /postals\.json: this is not a file of postal codes/);
   const good = answerWith({ 'https://map/data/labels.json': { version: 1, ...DATA } });
   await Promise.all([files.names(), files.names()]);
   await files.names();

@@ -4,13 +4,16 @@
  */
 import type { MapFiles } from '../data/files.ts';
 import type { GroundMesh } from '../data/ground-file.ts';
-import type { NameData } from '../data/name-files.ts';
+import type { PostalMode } from '../api.ts';
+import type { NameData, PostalCode } from '../data/name-files.ts';
 import { readColours } from '../ground/colours.ts';
 import { Renderer } from '../ground/renderer.ts';
-import { NameChoice, namesOf } from '../names/choice.ts';
+import { NameChoice, namesOf, postalNamesOf } from '../names/choice.ts';
 import type { Language } from '../names/language.ts';
 import { NameLayer } from '../names/name-layer.ts';
+import { plotText } from '../names/postals.ts';
 import type { Line } from '../routes/route-line.ts';
+import { Hover } from './hover.ts';
 import { isSameView, type View } from './view.ts';
 
 /** After a lost context the drawing tries again this many milliseconds after a failure. */
@@ -24,8 +27,12 @@ export interface DrawingOptions {
   /** The elements for the canvas and for the names. The names come over the canvas. */
   readonly ground: HTMLElement;
   readonly names: HTMLElement;
+  /** The element for the label at the cursor, and the one that the cursor moves over. */
+  readonly hover: HTMLElement;
+  readonly box: HTMLElement;
   readonly files: MapFiles;
   readonly language: Promise<Language>;
+  readonly postals: PostalMode;
   /** The first picture is there, or it cannot be drawn. After a lost context the same comes again. */
   onOpen(error: Error | null): void;
 }
@@ -50,6 +57,10 @@ export class Drawing {
   #language: Language | null = null;
   #nameData: NameData | null = null;
   #names: NameChoice | null = null;
+  #postalMode: PostalMode;
+  /** The codes that stand on the map. */
+  #codes: readonly PostalCode[] = [];
+  #hover: Hover | null = null;
   #state: 'waiting' | 'reading' | 'open' | 'over' = 'waiting';
   #hasOpened = false;
   #isAtRest = true;
@@ -59,6 +70,7 @@ export class Drawing {
 
   constructor(options: DrawingOptions) {
     this.#options = options;
+    this.#postalMode = options.postals;
     this.#nameLayer = new NameLayer(options.names);
     if (!options.ground.isConnected) return;
     // Without the style sheet the box of the map has no size, so no view would come and bring the error to light.
@@ -94,6 +106,7 @@ export class Drawing {
     }, REST_MS);
     this.#drawGround();
     this.#drawNames();
+    this.#hover?.place(view);
   }
 
   /** The line of the route from the next `place` on. */
@@ -111,8 +124,30 @@ export class Drawing {
       context.font = `${font} ${family}`;
       return context.measureText(text).width;
     };
-    this.#names = new NameChoice(namesOf(this.#nameData, language, measure));
+    const names = [...namesOf(this.#nameData, language, measure), ...postalNamesOf(this.#codes, measure)];
+    this.#names = new NameChoice(names);
     this.#drawNames();
+  }
+
+  setPostals(mode: PostalMode): void {
+    this.#postalMode = mode;
+    if (this.#nameData !== null) this.#showPostals().catch(console.error);
+  }
+
+  /** Needs the names. The files are read with the first use. */
+  async #showPostals(): Promise<void> {
+    const { files, box, hover } = this.#options;
+    const mode = this.#postalMode;
+    const codes = mode === 'off' ? [] : await files.postals();
+    const roads = mode === 'hover' ? await files.roads() : null;
+    if (this.#isOver() || mode !== this.#postalMode) return;
+    this.#hover?.destroy();
+    this.#hover =
+      roads && new Hover(box, hover, this.#view!, (place) => plotText(codes, roads, this.#language!, place));
+    const shown = mode === 'always' ? codes : [];
+    if (shown.length === this.#codes.length) return;
+    this.#codes = shown;
+    this.setLanguage(this.#language!);
   }
 
   /** Reads the colours from the styles again. */
@@ -126,6 +161,7 @@ export class Drawing {
   destroy(): void {
     this.#state = 'over';
     this.#close();
+    this.#hover?.destroy();
     this.#options.names.replaceChildren();
   }
 
@@ -143,6 +179,7 @@ export class Drawing {
       if (this.#nameData === null) {
         this.#nameData = names;
         this.setLanguage(this.#language ?? language);
+        if (this.#postalMode !== 'off') this.setPostals(this.#postalMode);
       }
       this.#hasOpened = true;
       this.#options.onOpen(null);

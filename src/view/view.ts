@@ -35,6 +35,11 @@ export function toScreen(view: View, x: number, y: number): { left: number; top:
   return { left: view.width / 2 + (x - view.x) * view.scaleX, top: view.height / 2 + (view.y - y) * view.scaleY };
 }
 
+/** The place of the world under a pixel of the box. */
+export function toWorld(view: View, left: number, top: number): { x: number; y: number } {
+  return { x: view.x + (left - view.width / 2) / view.scaleX, y: view.y - (top - view.height / 2) / view.scaleY };
+}
+
 /** A gentle start and a gentle end. `share` runs from 0 to 1. */
 export function ease(share: number): number {
   return share * share * (3 - 2 * share);

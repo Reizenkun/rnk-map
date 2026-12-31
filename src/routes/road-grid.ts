@@ -71,8 +71,8 @@ export class RoadGrid {
     });
   }
 
-  /** The nearest place on a road that a route reaches, or `null` when none is within `reach` metres. */
-  nearest(asked: Player, reach: number): RoadSpot | null {
+  /** The nearest place on a road that `isWanted`, or `null` when none is within `reach` metres. */
+  nearest(asked: Player, reach: number, isWanted: (edge: number) => boolean): RoadSpot | null {
     const mostExtra = (asked.z === undefined ? 0 : MOST_HEIGHT_M) + (asked.heading === undefined ? 0 : 2 * ACROSS_M);
     const [column, row] = [cellOf(asked.x, this.#west), cellOf(asked.y, this.#south)];
     let best: RoadSpot | null = null;
@@ -83,7 +83,7 @@ export class RoadGrid {
       this.#eachRingCell(column, row, ring, (cell) => {
         for (let i = this.#from[cell]; i < this.#from[cell + 1]; i += 1) {
           const edge = this.#edges[i];
-          if (!this.#net.isReached(edge)) continue;
+          if (!isWanted(edge)) continue;
           const spot = this.#spotOn(edge, this.#points[i], asked);
           if (spot.distance > reach || spot.distance > bestScore) continue;
           const score = mostExtra === 0 ? spot.distance : spot.distance + this.#misfitOf(spot, this.#points[i], asked);

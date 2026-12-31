@@ -5,9 +5,10 @@
  * zooms and its `L.Transformation` are.
  */
 import type * as Leaflet from 'leaflet';
-import type { MapOptions, Point, Route, Theme } from './api.ts';
+import type { MapOptions, Point, Postal, PostalMode, Route, Theme } from './api.ts';
 import { filesOf } from './data/files.ts';
 import { LanguageChoice } from './names/language.ts';
+import { nearestPostal } from './names/postals.ts';
 import { findRoute } from './routes/planner.ts';
 import { Drawing } from './view/drawing.ts';
 import { Ready } from './view/ready.ts';
@@ -15,7 +16,7 @@ import { showError } from './view/show-error.ts';
 import { zoomOf, type View } from './view/view.ts';
 
 export type * from './api.ts';
-export type LayerOptions = Pick<MapOptions, 'dataUrl' | 'theme' | 'language'>;
+export type LayerOptions = Pick<MapOptions, 'dataUrl' | 'theme' | 'language' | 'postals'>;
 
 export interface RnkMapLayer extends Leaflet.Layer {
   /** Settles when the first picture is on the map. Fails when a file or WebGL2 is missing. */
@@ -23,8 +24,11 @@ export interface RnkMapLayer extends Leaflet.Layer {
   /** Reads the colours again too: call it after a change of the CSS variables. */
   setTheme(theme: Theme): void;
   setLanguage(language: string): Promise<void>;
+  setPostals(mode: PostalMode): void;
   /** The fastest way by road, or `null` when no road leads there or both places are at one point of the road. */
   findRoute(from: Point, to: Point): Promise<Route | null>;
+  /** The nearest postal code, however far away it is. `null` only when the file has no codes. */
+  findPostal(point: Point): Promise<Postal | null>;
   /** Shows a route under the names of the map. `null` removes it. */
   setRoute(route: Pick<Route, 'points'> | null): void;
 }
@@ -60,6 +64,7 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
       this.#drawing?.setLanguage(language),
     );
     #theme: Theme = options.theme ?? 'dark';
+    #postals: PostalMode = options.postals ?? 'off';
     #line: { x: number[]; y: number[] } = { x: [], y: [] };
     #map: Leaflet.Map | null = null;
     #panes: HTMLElement[] = [];
@@ -86,19 +91,23 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
       this.#map = map;
       map.getContainer().classList.add('rnk-map');
       map.getContainer().dataset.rnkTheme = this.#theme;
-      // The ground is under the tiles of other layers, the names are over the lines and under the markers.
+      // The ground is under the tiles of other layers, the names are over the lines and under the markers. The label at the
+      // cursor is over the markers and under the popups.
       const paneOf = (name: string, order: number): HTMLElement => {
         const pane = L.DomUtil.create('div', `leaflet-pane ${name}`, map.getPane('mapPane'));
         pane.style.zIndex = String(order);
         return pane;
       };
-      this.#panes = [paneOf('rnk-map-ground', 150), paneOf('rnk-map-names', 450)];
-      const [ground, names] = this.#panes;
+      this.#panes = [paneOf('rnk-map-ground', 150), paneOf('rnk-map-names', 450), paneOf('rnk-map-hovers', 650)];
+      const [ground, names, hover] = this.#panes;
       this.#probe = L.DomUtil.create('div', 'leaflet-zoom-animated', ground);
       this.#drawing = new Drawing({
         ground,
         names,
+        hover,
+        box: map.getContainer(),
         files,
+        postals: this.#postals,
         // The language can be another one by the time when its file is there.
         language: this.#language.first.then(() => this.#language.current),
         onOpen: (error) => {
@@ -145,6 +154,15 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
 
     setLanguage(language: string): Promise<void> {
       return this.#language.set(language);
+    }
+
+    setPostals(mode: PostalMode): void {
+      this.#postals = mode;
+      this.#drawing?.setPostals(mode);
+    }
+
+    async findPostal(point: Point): Promise<Postal | null> {
+      return nearestPostal(await files.postals(), point);
     }
 
     findRoute(from: Point, to: Point): Promise<Route | null> {
