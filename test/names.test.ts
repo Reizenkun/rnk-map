@@ -54,7 +54,17 @@ test('the important name gets the place, and its own zooms decide when it shows'
   // The city takes the place of the district that lies under it. The second spot of the street is too near to the first.
   assert.deepEqual(shownAt(2.1).slice(0, 2), ['Los Santos', 'Chiliad Mountain State Wilderness']);
   assert.equal(shownAt(2.1).filter((name) => name === 'Alta St').length, 1);
-  assert.ok(shownAt(3.4).includes('Little Seoul') && !shownAt(3.4).includes('Los Santos'));
+  assert.ok(shownAt(3.4).includes('LITTLE SEOUL') && !shownAt(3.4).includes('Los Santos'));
+  // A near view holds only a few streets, and no name of a district.
+  assert.deepEqual([shownAt(5.5), shownAt(6)], [['LITTLE SEOUL'], []]);
+});
+
+test('a district is in capitals, and its spaces count in its width', async () => {
+  const [english, russian] = [await languageOf('en'), await languageOf('ru')].map((language) =>
+    namesOf(DATA, language, measure).find(({ kind }) => kind === 'district'),
+  );
+  assert.deepEqual([english?.lines, russian?.lines], [['LITTLE SEOUL'], ['МАЛЕНЬКИЙ', 'СЕУЛ']]);
+  assert.ok(english!.widthPx > 'LITTLE SEOUL'.length * (6 + 1));
 });
 
 test('the name of a street grows with the zoom, and never past its road', async () => {
@@ -110,7 +120,7 @@ test('the postal codes come near, and only where the names leave room', () => {
   const codes = postalNamesOf(
     [
       ['8001', 0, 2],
-      ['8002', 200, 0],
+      ['8002', 300, 0],
     ],
     measure,
   );
@@ -120,8 +130,8 @@ test('the postal codes come near, and only where the names leave room', () => {
       .filter(({ kind }) => kind === 'postal')
       .map(({ lines }) => lines[0]);
 
-  // Little Seoul stands on the first code.
-  assert.deepEqual([codesAt(4.5), codesAt(6)], [[], ['8002']]);
+  // The name of the district stands on the first code until it goes.
+  assert.deepEqual([codesAt(4.5), codesAt(5.5), codesAt(6)], [[], ['8002'], ['8001', '8002']]);
 });
 
 test('the nearest postal code, and its text with the street under the cursor', () => {

@@ -15,12 +15,12 @@ interface Layer {
 }
 
 function createName({ kind, lines, angle }: MapName): HTMLElement {
-  const { weight, sizePx, lineHeightPx } = NAME_STYLES[kind];
+  const { weight, sizePx, lineHeightPx, spacing = 0 } = NAME_STYLES[kind];
   const element = document.createElement('div');
   element.className = `rnk-map-name rnk-map-name-${kind}`;
   // The turn is inside the layer, so the browser paints turned letters and not a turned picture of letters.
   const text = document.createElement('span');
-  text.style.cssText = `font-weight:${weight};line-height:${lineHeightPx / sizePx};transform:translate(-50%,-50%) rotate(${angle}deg)`;
+  text.style.cssText = `font-weight:${weight};line-height:${lineHeightPx / sizePx};letter-spacing:${spacing}em;transform:translate(-50%,-50%) rotate(${angle}deg)`;
   text.textContent = lines.join('\n');
   element.append(text);
   return element;

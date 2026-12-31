@@ -34,10 +34,11 @@
 
   /* Names, and the light around their letters. */
   --rnk-map-name: #4b4a46;
+  --rnk-map-name-district: #6b5b95;
   --rnk-map-name-road: #6a665d;
   --rnk-map-name-water: #3f7fa8;
   --rnk-map-name-nature: #5d7a4a;
-  --rnk-map-name-postal: #8d877b;
+  --rnk-map-name-postal: #665f54;
   --rnk-map-name-halo: rgba(255, 255, 255, 0.92);
 
   --rnk-map-route: #2f7bf6;
@@ -71,10 +72,11 @@
   --rnk-map-rail-shade: #6c6e74;
 
   --rnk-map-name: #d5d8de;
+  --rnk-map-name-district: #c9bff0;
   --rnk-map-name-road: #b4b8c1;
   --rnk-map-name-water: #7fb0d8;
   --rnk-map-name-nature: #9dbb93;
-  --rnk-map-name-postal: #8a919e;
+  --rnk-map-name-postal: #a6adba;
   --rnk-map-name-halo: rgba(20, 23, 29, 0.88);
 
   --rnk-map-route: #4c93ff;
@@ -152,6 +154,9 @@
     -0.085em -0.085em var(--rnk-map-name-halo);
 }
 
+.rnk-map-name-district span {
+  color: var(--rnk-map-name-district);
+}
 .rnk-map-name-road span {
   color: var(--rnk-map-name-road);
 }

@@ -15,6 +15,8 @@ interface NameStyle {
   readonly lineHeightPx: number;
   /** The size at `LARGE_ZOOM`, as a multiple of `sizePx`. */
   readonly growth: number;
+  /** The names of this kind are in capitals, with this space after each letter as a multiple of `sizePx`. */
+  readonly spacing?: number;
   /** The names with a lower rank get their place first. */
   readonly rank: number;
 }
@@ -24,7 +26,7 @@ export const NAME_STYLES: Readonly<Record<NameKind, NameStyle>> = {
   city: { weight: 600, sizePx: 17, lineHeightPx: 21, growth: 1.3, rank: 0 },
   town: { weight: 600, sizePx: 13.5, lineHeightPx: 17, growth: 1.5, rank: 1 },
   water: { weight: 500, sizePx: 12, lineHeightPx: 14, growth: 1.5, rank: 2 },
-  district: { weight: 600, sizePx: 11.5, lineHeightPx: 14, growth: 1.6, rank: 2.5 },
+  district: { weight: 700, sizePx: 10.5, lineHeightPx: 14, growth: 1.4, spacing: 0.16, rank: 2.5 },
   nature: { weight: 500, sizePx: 11.5, lineHeightPx: 14, growth: 1.5, rank: 3 },
   place: { weight: 500, sizePx: 11.5, lineHeightPx: 14, growth: 1.5, rank: 3 },
   road: { weight: 500, sizePx: 10.5, lineHeightPx: 13, growth: 1.8, rank: 10 },
@@ -32,13 +34,16 @@ export const NAME_STYLES: Readonly<Record<NameKind, NameStyle>> = {
 };
 /** The postal codes come at this zoom: farther away they cover the map. */
 const POSTAL_ZOOM = 5.3;
+/** The names of districts go at this zoom: nearer than this the view holds only a few streets. */
+const DISTRICT_ZOOM = 5.75;
 /** Between these zooms the names grow. */
 const SMALL_ZOOM = 4.75;
 const LARGE_ZOOM = 7;
 /** The name of a street grows up to this share of the width of its road. */
 const ROAD_SHARE = 0.8;
-/** A longer name breaks into lines, except that of a city. */
+/** A longer name breaks into lines, except that of a city. Capitals with their spaces need more room. */
 const LINE_LETTERS = 16;
+const LINE_CAPITALS = 12;
 /** A name starts this many pixels outside the box, so it does not pop up at the edge. */
 const MARGIN_PX = 100;
 /** The pixels between two names of one street. */
@@ -92,11 +97,11 @@ interface NameBox extends Spot {
   readonly halfHeight: number;
 }
 
-function wrap(text: string): string[] {
+function wrap(text: string, most: number): string[] {
   const lines: string[] = [];
   for (const word of text.split(' ')) {
     const last = lines.at(-1);
-    if (last !== undefined && `${last} ${word}`.length <= LINE_LETTERS) lines[lines.length - 1] = `${last} ${word}`;
+    if (last !== undefined && `${last} ${word}`.length <= most) lines[lines.length - 1] = `${last} ${word}`;
     else lines.push(word);
   }
   return lines;
@@ -109,12 +114,23 @@ function fontOf(kind: NameKind): string {
 /** All names in one language, the most important first. */
 export function namesOf(data: NameData, language: Language, measure: MeasureText): MapName[] {
   const places = data.places.map(({ kind, text, x, y, zoom, until = Infinity }): MapName => {
-    const name = language.nameOf(text);
-    const lines = kind === 'city' ? [name] : wrap(name);
-    const widthPx = Math.max(...lines.map((line) => measure(fontOf(kind), line))) + 6;
-    const rank = NAME_STYLES[kind].rank * 100 + zoom;
-    const zooms = { fromZoom: zoom, untilZoom: until };
-    return { kind, street: null, x, y, angle: 0, ...zooms, lines, widthPx, roadM: Infinity, rank };
+    const { rank, sizePx, spacing } = NAME_STYLES[kind];
+    const name = spacing === undefined ? language.nameOf(text) : language.nameOf(text).toUpperCase();
+    const lines = kind === 'city' ? [name] : wrap(name, spacing === undefined ? LINE_LETTERS : LINE_CAPITALS);
+    const widthOf = (line: string): number => measure(fontOf(kind), line) + line.length * sizePx * (spacing ?? 0);
+    return {
+      kind,
+      street: null,
+      x,
+      y,
+      angle: 0,
+      fromZoom: zoom,
+      untilZoom: kind === 'district' ? Math.min(until, DISTRICT_ZOOM) : until,
+      lines,
+      widthPx: Math.max(...lines.map(widthOf)) + 6,
+      roadM: Infinity,
+      rank: rank * 100 + zoom,
+    };
   });
   const streets = data.streets.map((text) => {
     const name = language.nameOf(text);
