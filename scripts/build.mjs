@@ -2,7 +2,7 @@
  * Builds the library into `dist` and the resource into `release`:
  *
  *   dist/rnk-map.js, rnk-map-leaflet.js, rnk-map.css and the types; dist/data, when the folder `data` holds the map files
- *   release/rnk-map       the resource, with the library and the map files in `web`
+ *   release/rnk-map       the resource, with the library and the map files in `web`, and a template for a language file
  *   release/rnk-map.zip   the same for a release; only with the map files
  */
 import { execFileSync } from 'node:child_process';
@@ -11,6 +11,8 @@ import { join, relative, sep } from 'node:path';
 import { build } from 'esbuild';
 import { zipSync } from 'fflate';
 import { DATA_FILES, ROOT, hasData } from './data-files.mjs';
+import { nameFile } from './name-file.mjs';
+import { digestOf } from './take-data.mjs';
 
 const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const dist = join(ROOT, 'dist');
@@ -44,9 +46,11 @@ cpSync(dist, join(resource, 'web'), { recursive: true });
 for (const name of ['LICENSE', 'NOTICE.md']) cpSync(join(ROOT, name), join(resource, name));
 
 if (hasData()) {
-  const zip = zipSync({ 'rnk-map': filesIn(resource) }, { level: 9 });
+  writeFileSync(join(resource, 'names.template.json'), `${JSON.stringify(nameFile(), null, 2)}\n`);
+  // One fixed date: the same files give the same zip on each day.
+  const zip = zipSync({ 'rnk-map': filesIn(resource) }, { level: 9, mtime: new Date(2026, 0, 1) });
   writeFileSync(join(release, 'rnk-map.zip'), zip);
-  console.log(`release/rnk-map.zip: ${(zip.length / 1e6).toFixed(1)} MB`);
+  console.log(`release/rnk-map.zip: ${(zip.length / 1e6).toFixed(1)} MB, SHA-256 ${digestOf(zip)}`);
 } else {
   console.log(
     `No map files in data/ (${DATA_FILES.join(', ')}): built without them and without a zip. See data/README.md`,
@@ -79,13 +83,11 @@ function writeTypes() {
   rmSync(folder, { recursive: true });
 }
 
-/** A folder as the tree of files that the zip takes. */
+/** A folder as the files that the zip takes, always in the same order. */
 function filesIn(folder) {
-  const files = {};
-  for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    const path = join(entry.parentPath, entry.name);
-    files[relative(folder, path).split(sep).join('/')] = readFileSync(path);
-  }
-  return files;
+  const paths = readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name));
+  const named = paths.map((path) => [relative(folder, path).split(sep).join('/'), readFileSync(path)]);
+  return Object.fromEntries(named.sort(([a], [b]) => (a < b ? -1 : 1)));
 }
