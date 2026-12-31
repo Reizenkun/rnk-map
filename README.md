@@ -270,7 +270,7 @@ AddEventHandler('rnk-map:closed', function() end)
 
 **"needs WebGL2".** The browser inside the game has no hardware acceleration. This happens with old graphics drivers and on virtual machines.
 
-**How much memory does it take?** About 20 MB of video memory in a phone and about 90 MB on a whole full HD screen. `map.destroy()` gives it back, so destroy the map when your page hides it.
+**How much memory does it take?** About 20 to 40 MB of video memory in a phone and about 100 MB on a whole full HD screen. `map.destroy()` gives it back, so destroy the map when your page hides it.
 
 **Can I have several maps?** Yes. A page can hold up to 16 WebGL canvases, and each map takes one.
 
@@ -290,7 +290,7 @@ npm start        # the page of the resource and the examples in your browser
 npm run check    # format, types, tests and build
 ```
 
-`npm run test:browser` checks the pages in Chromium 103, the browser inside FiveM. The build and the tests also work without the map files.
+`npm run test:browser` checks the pages in Chromium 103, the browser inside FiveM. Set `RNK_MAP_CHROMIUM` to the path of its `chrome.exe` first. The build and the tests also work without the map files.
 
 | Folder            |                                                                                                                                                     |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

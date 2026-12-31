@@ -1,3 +1,5 @@
+-- Opens the map, tells it where the player is, and keeps its waypoint and that of the game the same.
+
 local WAYPOINT_SPRITE = 8
 
 local isOpen = false
