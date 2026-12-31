@@ -7,4 +7,6 @@ npm run data                  # from the release of this version
 npm run data -- rnk-map.zip   # from a release that you have already
 ```
 
+The postal codes, `postals.json`, are in the repository.
+
 A file `names.<code>.json` in this folder adds a language: see [docs/language.md](../docs/language.md).

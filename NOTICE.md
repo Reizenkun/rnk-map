@@ -14,6 +14,13 @@ The map files are `ground.bin`, `labels.json` and `roads.bin`. They are not in t
 - The map files are free of charge, and they stay free. Do not sell them, and do not put them into a paid package.
 - A paid resource can use the code. It must ask its users to download the map files from the release of this project.
 
+## The postal codes
+
+The file `postals.json` is a part of this repository and of each release. It holds nothing from the game.
+
+- The codes and their places come from the [postal code map of Virus_City](https://forum.cfx.re/t/release-postal-code-map-minimap-new-improved-v1-3/147458), who allows other versions of it with credit. Here most codes are moved onto their houses. Keep this credit when you pass the file on.
+- The list of [nearest-postal](https://github.com/DevBlocky/nearest-postal) served as a check of the codes. It has the MIT licence, copyright 2019 BlockBa5her.
+
 ## Other software
 
 RNK Map contains no code of another project.

@@ -8,10 +8,11 @@ A vector map of the world of GTA V for FiveM. It is sharp at every zoom, finds r
 | ---------------------------------------------- | ------------------------------------------------ |
 | ![The city in the dark theme](images/dark.jpg) | ![The city in the light theme](images/light.jpg) |
 
-- **A resource that is ready to use.** Players open a full map with a key, see where they are, click to set the waypoint of the game and get the way there.
+- **A resource that is ready to use.** Players open a full map with a key, see where they are, click to set the waypoint of the game and get the way there. A postal code in the search field does the same.
 - **A library for your own UI.** One call puts the map into an element of your page. It is a plain JavaScript module and needs no framework.
 - **A layer for Leaflet.** If your phone or panel has a Leaflet map already, replace the tile layer and keep the rest of your code.
 - **Routes by road** with one-way streets, the next turn and a new route when the player leaves the old one.
+- **Postal codes** at the cursor or on the houses, a search for them, and functions that find the nearest one and the place of a code.
 - **Light and dark**, every colour is a CSS variable. Names in English and Russian, and one file adds a language.
 - One download of 2.2 MB. Nothing is drawn while the map stands still.
 
@@ -34,16 +35,17 @@ Take the zip of the release and not the source code of this page: the source cod
 
 They are in `config.lua`.
 
-| Setting             | Default  |                                                                                       |
-| ------------------- | -------- | ------------------------------------------------------------------------------------- |
-| `Standalone`        | `true`   | `false`: no command and no key. Use this when only your other resources need the map. |
-| `Command`           | `'map'`  | The chat command.                                                                     |
-| `Key`               | `'F7'`   | The key. Each player can change it in the settings of the game. `false`: no key.      |
-| `Language`          | `'en'`   | `'en'`, `'ru'` or [your own](docs/language.md).                                       |
-| `Theme`             | `'dark'` | `'dark'` or `'light'`.                                                                |
-| `Zoom`              | `4.5`    | The zoom when the map opens.                                                          |
-| `ClickSetsWaypoint` | `true`   | A click sets the waypoint of the game.                                                |
-| `Interval`          | `100`    | Milliseconds between two positions of the player, only while the map is open.         |
+| Setting             | Default   |                                                                                                                                                                |
+| ------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Standalone`        | `true`    | `false`: no command and no key. Use this when only your other resources need the map.                                                                          |
+| `Command`           | `'map'`   | The chat command.                                                                                                                                              |
+| `Key`               | `'F7'`    | The key. Each player can change it in the settings of the game. `false`: no key.                                                                               |
+| `Language`          | `'en'`    | `'en'`, `'ru'` or [your own](docs/language.md).                                                                                                                |
+| `Theme`             | `'dark'`  | `'dark'` or `'light'`.                                                                                                                                         |
+| `Zoom`              | `4.5`     | The zoom when the map opens.                                                                                                                                   |
+| `Postals`           | `'hover'` | `'hover'`: the postal code and the street under the cursor. `'always'`: all codes stand on the map when it is near enough. `'off'`: none, and no search field. |
+| `ClickSetsWaypoint` | `true`    | A click sets the waypoint of the game.                                                                                                                         |
+| `Interval`          | `100`     | Milliseconds between two positions of the player, only while the map is open.                                                                                  |
 
 ## Use it in your own UI
 
@@ -224,6 +226,29 @@ await map.navigateTo({ x: -711, y: -912 });
 
 Every function is in [docs/api.md](docs/api.md).
 
+## Postal codes
+
+![Postal codes on the map](images/postals.jpg)
+
+The map knows 1,688 postal codes. They are off until you ask for them:
+
+```js
+// 'hover': the code and the street under the cursor. 'always': the codes stand on the map from about zoom 5. 'off': none.
+const map = createMap(element, { postals: 'always' });
+map.setPostals('hover');
+
+// The nearest code to a place, for example for a call in a dispatch panel.
+const { code, street, distance } = await map.nearestPostal({ x: 215, y: -810 });
+
+// The place of a code, for example for a search field. null when there is no such code.
+const found = await map.findPostal('8053');
+if (found) map.setView(found.at, 6);
+```
+
+Both functions also work with `'off'`. The layer for Leaflet has the same option and the same functions.
+
+The codes and their places come from the [postal code map of Virus_City](https://forum.cfx.re/t/release-postal-code-map-minimap-new-improved-v1-3/147458). If your server uses other codes, replace the file `web/data/postals.json`: it is a list of `["1000", x, y]`.
+
 What the routes do not know:
 
 - They follow the roads for cars. There are no footpaths, boats and planes.
@@ -309,6 +334,8 @@ npm run check    # format, types, tests and build
 The code has the [MIT licence](LICENSE). Use it in free and in paid resources.
 
 The map files (`ground.bin`, `labels.json`, `roads.bin`) are free of charge, and they stay free. The drawing, the road nodes and the names in them belong to Rockstar Games, and this project gives no licence for them. Do not sell the map files, and do not put them into a paid package. A paid resource can use the code and ask its users to download the map files from our release. The full text is in [NOTICE.md](NOTICE.md).
+
+The postal codes come from the [postal code map of Virus_City](https://forum.cfx.re/t/release-postal-code-map-minimap-new-improved-v1-3/147458). Keep this credit when you pass them on.
 
 By Reizen. Questions: [Discord](https://discord.gg/Sh8aZhGzQ2).
 

@@ -16,6 +16,7 @@ Every place is `{ x, y }` in metres of the game. `z` is optional. The type files
 | `language` | `'en'`                               | `'en'`, `'ru'` or the code of [your own language file](language.md). |
 | `center`   | the whole island                     | The place in the middle of the first view.                           |
 | `zoom`     | the whole island                     | The first zoom.                                                      |
+| `postals`  | `'off'`                              | The [postal codes](#postal-codes): `'off'`, `'hover'` or `'always'`. |
 | `dataUrl`  | the folder `data` beside the library | The address of the folder with the map files.                        |
 
 ## Zoom
@@ -85,6 +86,23 @@ In `nextTurn`, `at` is the place of the turn, `distance` the metres to it and `s
 
 `setRoute` also takes a line of your own: `map.setRoute({ points: [{ x, y }, { x, y }] })`.
 
+## Postal codes
+
+|                                  |                                                                                                        |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `map.setPostals(mode)`           | `'off'`, `'hover'` or `'always'`.                                                                      |
+| `await map.nearestPostal(point)` | The nearest code to a place: `{ code, at, street, distance }`. `null` only when the file has no codes. |
+| `await map.findPostal(code)`     | Where a code is: `{ code, at, street }`. `null` when there is no such code.                            |
+
+- `'hover'` shows the code and the nearest street in a small label at the cursor, at every zoom. The label is not there while the map is dragged, for a finger, and more than 200 m away from the nearest code.
+- `'always'` writes the codes on the map from zoom 5.3. The names of streets and districts go before them.
+
+`at` is the place of the code, `street` the nearest street in the language of the map, and `distance` the metres from the point to the code. `street` is empty when no street is within 200 m. Both functions work in each mode.
+
+`nearestPostal` answers a code also when it is far away, so look at `distance` when a place can lie in the sea or in the mountains.
+
+The library has no search field. The one of the resource is in [search.js](../resource/rnk-map/web/search.js): it reads `postals.json` for the codes that start with a text, and `findPostal` for the place and the street.
+
 ## Events
 
 Each function returns another one that removes the handler.
@@ -109,7 +127,7 @@ Each function returns another one that removes the handler.
 ```js
 import { createLeafletLayer } from 'https://cfx-nui-rnk-map/web/rnk-map-leaflet.js';
 
-const world = createLeafletLayer(L, { theme, language, dataUrl }).addTo(map);
+const world = createLeafletLayer(L, { theme, language, postals, dataUrl }).addTo(map);
 ```
 
-`L` is the Leaflet of your page, version 1.9. The layer is a normal layer of Leaflet with these additions: `ready`, `setTheme`, `setLanguage`, `findRoute` and `setRoute`. They do the same as above. When you add the layer again after you removed it, it has a new `ready`. Remove the layer, or call `map.remove()`, to give the video memory back.
+`L` is the Leaflet of your page, version 1.9. The layer is a normal layer of Leaflet with these additions: `ready`, `setTheme`, `setLanguage`, `setPostals`, `nearestPostal`, `findPostal`, `findRoute` and `setRoute`. They do the same as above. When you add the layer again after you removed it, it has a new `ready`. Remove the layer, or call `map.remove()`, to give the video memory back.

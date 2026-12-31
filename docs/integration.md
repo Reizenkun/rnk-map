@@ -119,6 +119,7 @@ rnk-map.js            or rnk-map-leaflet.js
 rnk-map.css
 data/ground.bin
 data/labels.json
+data/postals.json     only for the postal codes
 data/roads.bin
 ```
 

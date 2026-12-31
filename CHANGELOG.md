@@ -1,0 +1,15 @@
+# Changes
+
+## 1.1.0
+
+- Postal codes: the option `postals` and `setPostals` with `'off'`, `'hover'` and `'always'`. `nearestPostal` answers the nearest code to a place, `findPostal` the place of a code. The layer for Leaflet has them too.
+- The resource shows the code and the street under the cursor, and the card of the waypoint names its code: `Config.Postals` in `config.lua`.
+- A search field in the resource: type a postal code, and the map goes there and sets the waypoint.
+- Names grow with the zoom. A street name is up to 1.8 times as large as before when you are near, but never wider than its road, and it stands in the middle of it.
+- The names of districts are in capitals with a colour of their own, `--rnk-map-name-district`. They go when the map is so near that it shows only a few streets.
+
+If you keep your own `config.lua`, add the line `Config.Postals = 'hover'`. If you copied the files of the library into your own resource, take all of them again, with the new `data/postals.json`.
+
+## 1.0.0
+
+The first release.

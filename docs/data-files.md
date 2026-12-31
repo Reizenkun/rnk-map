@@ -1,8 +1,8 @@
 # The map files
 
-Three files hold the world. The library reads them from the folder `data`. They come with each release and are not in the repository: see [NOTICE.md](../NOTICE.md). The program that makes them is not a part of this project.
+Three files hold the world: `ground.bin`, `roads.bin` and `labels.json`. They come with each release and are not in the repository: see [NOTICE.md](../NOTICE.md). The program that makes them is not a part of this project. A fourth file, `postals.json`, holds the postal codes and is in the repository. The library reads all of them from the folder `data`.
 
-All numbers are little-endian. All places are in metres of the game. Each file has a version, and the library refuses another one.
+All numbers are little-endian. All places are in metres of the game. The three files of the world have a version, and the library refuses another one.
 
 ## ground.bin
 
@@ -75,10 +75,21 @@ Nodes and edges are whole numbers of variable length: seven bits in a byte, the 
   "version": 1,
   "places": [{ "kind": "city", "text": ["Los Santos", "Лос-Сантос"], "x": 60, "y": -930, "zoom": 0, "until": 3.3 }],
   "streets": [["Senora Rd", "Сенора-роуд"]],
-  "spots": [[0, 1300, 1120, 87, 3.4, 2]]
+  "spots": [[0, 1300, 1120, 87, 3.4, 2, 11.5]]
 }
 ```
 
 - `places`: the names of cities, districts, waters and so on. `kind` is `city`, `town`, `district`, `nature`, `water` or `place`. The name comes at the zoom `zoom` and goes at the zoom `until`.
 - `streets`: the names of the streets.
-- `spots`: where a street can carry its name: the index in `streets`, x, y, the slant in degrees, the zoom where it comes, and the class of the road as above.
+- `spots`: where a street can carry its name: the index in `streets`, x, y, the slant in degrees, the zoom where it comes, the class of the road as above, and the width of the drawn road in metres. A name does not grow wider than its road. The build measures the width in `ground.bin`, moves the place to the middle of the road and writes both into the file of the release.
+
+## postals.json
+
+```json
+[
+  ["1000", 1643, 6455],
+  ["1001", 1536, 6345]
+]
+```
+
+The code as a text, then x and y of the middle of its text on the map. You can replace this file with the codes of your server. A code is a text of any kind, but the short ones find more room on the map.
