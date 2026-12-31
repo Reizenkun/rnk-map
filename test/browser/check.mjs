@@ -31,6 +31,7 @@ const STAND_IN = {
   'ground.bin': new Uint8Array(ISLAND.ground),
   'roads.bin': new Uint8Array(ISLAND.roads),
   'labels.json': JSON.stringify(ISLAND.names),
+  'postals.json': JSON.stringify(ISLAND.postals),
 };
 
 /** The files of the resource at its address in the game, and the island in place of map files that are not there. */
@@ -168,6 +169,19 @@ await check('page of the FiveM example', async () => {
   writeFileSync(join(pictures, 'fivem.png'), await browser.picture());
   await browser.run(() => window.postMessage({ action: 'hide' }));
   await waitFor(() => document.querySelector('canvas') === null);
+});
+
+await check('the card of a waypoint names its postal code, and does not when the codes are off', async () => {
+  for (const [postals, wanted] of [
+    ['hover', /, postal \d+$/],
+    ['off', /\d min$/],
+  ]) {
+    await browser.goto(`${address}/release/rnk-map/web/index.html?postals=${postals}`);
+    await waitFor(isDrawn);
+    await click(749, 448);
+    await waitFor(() => document.getElementById('rest').textContent.includes('min'));
+    assert.match(await browser.run(() => document.getElementById('rest').textContent), wanted);
+  }
 });
 
 await check('the page of the resource tells client.lua that it listens, and asks again without an answer', async () => {
@@ -489,6 +503,188 @@ await check('the ground stays under the markers while Leaflet zooms, also when a
     assert.ok(off.length > 6, `${off.length} frames`);
     assert.ok(Math.max(...off) < 1.5, `pixels off in each frame: ${off.map((one) => one.toFixed(1)).join(' ')}`);
   }
+});
+
+// The names and the postal codes ------------------------------------------------------------------------------------------
+
+const readData = (name) => browser.run(async (path) => (await fetch(path)).json(), `/dist/data/${name}`);
+const hoverText = () => {
+  const label = document.querySelector('.rnk-map-hover');
+  return label === null || label.hidden ? '' : label.textContent;
+};
+const move = (x, y, more = { button: 'none', buttons: 0 }) => browser.mouse('mouseMoved', x, y, more);
+
+await check('a street name grows evenly with the wheel, and at rest its letters have the new size', async () => {
+  await openMap(START);
+  const { spots, streets } = await readData('labels.json');
+  // A name on the widest road stays through the whole zoom.
+  const [[street, x, y]] = spots.filter(([, , , , zoom]) => zoom < 4).sort((a, b) => b[6] - a[6]);
+  const text = streets[street][0];
+  await browser.run((center) => map.setView(center, 4.7), { x, y });
+  await waitFor(
+    (name) => [...document.querySelectorAll('.rnk-map-name')].some((one) => one.textContent === name),
+    text,
+  );
+  await pause(900);
+  await browser.run((name) => {
+    const away = (one) => {
+      const { left, top, width, height } = one.firstElementChild.getBoundingClientRect();
+      return Math.hypot(left + width / 2 - innerWidth / 2, top + height / 2 - innerHeight / 2);
+    };
+    const [element] = [...document.querySelectorAll('.rnk-map-name')]
+      .filter((one) => one.textContent === name)
+      .sort((a, b) => away(a) - away(b));
+    const letters = element.firstElementChild;
+    window.sizes = [];
+    const look = () => {
+      const { width, height } = letters.getBoundingClientRect();
+      if (element.isConnected) sizes.push([map.getView().zoom, Math.hypot(width, height), letters.offsetWidth]);
+      requestAnimationFrame(look);
+    };
+    look();
+  }, text);
+  for (let i = 0; i < 28; i += 1) {
+    await browser.mouse('mouseWheel', 640, 360, { button: 'none', buttons: 0, deltaX: 0, deltaY: -120 });
+    await pause(30);
+  }
+  await pause(700);
+  const sizes = await browser.run(() => sizes);
+  const [first, last] = [sizes[0], sizes.at(-1)];
+  near(last[0], 7, 0.1);
+  assert.ok(last[1] / first[1] > 1.5, `${first[1]} px became ${last[1]} px`);
+  assert.ok(last[2] / first[2] > 1.5, `the letters are ${last[2]} px wide and were ${first[2]} px`);
+  for (let i = 1; i < sizes.length; i += 1) {
+    const [[zoomBefore, before], [zoom, now]] = [sizes[i - 1], sizes[i]];
+    // Slower than the map. Letters of two sizes are not alike to the last part of a pixel.
+    const most = 2 ** (Math.abs(zoom - zoomBefore) / 2) * 1.03;
+    assert.ok(now / before < most && before / now < most, `${before} px to ${now} px at zoom ${zoom}`);
+  }
+});
+
+await check('a drag moves the sheet with the names, and not each name', async () => {
+  await openMap(START);
+  await browser.run(() => map.ready);
+  await waitFor(() => document.querySelector('.rnk-map-name'));
+  await pause(900);
+  const look = () => {
+    window.watched ??= document.querySelector('.rnk-map-name');
+    return [watched.style.transform, watched.getBoundingClientRect().left];
+  };
+  const [place, left] = await browser.run(look);
+  await browser.mouse('mousePressed', 600, 300);
+  for (let i = 1; i <= 5; i += 1) await move(600 + i * 4, 300, {});
+  await pause(100);
+  const [placeAfter, leftAfter] = await browser.run(look);
+  await browser.mouse('mouseReleased', 620, 300, { buttons: 0 });
+  assert.equal(placeAfter, place);
+  near(leftAfter - left, 20, 5);
+});
+
+await check('the postal codes stand on the map only near, and only when they are asked for', async () => {
+  await openMap(START);
+  const [[, x, y]] = await readData('postals.json');
+  await browser.run(
+    async (center) => {
+      await map.ready;
+      map.setView(center, 6);
+    },
+    { x, y },
+  );
+  await pause(900);
+  assert.equal(await browser.run(() => document.querySelectorAll('.rnk-map-name-postal').length), 0);
+  await browser.run(() => map.setPostals('always'));
+  await waitFor(() => document.querySelector('.rnk-map-name-postal'));
+  await browser.run((center) => map.setView(center, 4), { x, y });
+  await waitFor(() => document.querySelector('.rnk-map-name-postal') === null);
+  await browser.run((center) => map.setView(center, 6), { x, y });
+  await waitFor(() => document.querySelector('.rnk-map-name-postal'));
+  await browser.run(() => map.setPostals('off'));
+  await waitFor(() => document.querySelector('.rnk-map-name-postal') === null);
+});
+
+await check(
+  'the label at the cursor names the plot, and is not there in a drag, for a finger and over the sea',
+  async () => {
+    await openMap({ ...START, postals: 'hover' });
+    const [[code, x, y]] = await readData('postals.json');
+    await browser.run(
+      async (center) => {
+        await map.ready;
+        map.setView(center, 6);
+      },
+      { x, y },
+    );
+    await pause(900);
+    assert.equal(await browser.run(hoverText), '');
+    await move(640, 360);
+    await waitFor(() => document.querySelector('.rnk-map-hover')?.hidden === false);
+    assert.match(await browser.run(hoverText), new RegExp(`^${code}, .+`));
+    const nearest = await browser.run((point) => map.findPostal(point), { x: x + 3, y: y + 4 });
+    assert.deepEqual(nearest, { code, at: { x, y }, distance: 5 });
+    writeFileSync(join(pictures, 'hover.png'), await browser.picture());
+
+    // A click keeps the label, a drag takes it away, and the end of the drag brings it back.
+    await browser.mouse('mousePressed', 640, 360);
+    assert.notEqual(await browser.run(hoverText), '');
+    await move(650, 360, {});
+    assert.equal(await browser.run(hoverText), '');
+    await pause(150);
+    await browser.mouse('mouseReleased', 650, 360, { buttons: 0 });
+    await waitFor(() => document.querySelector('.rnk-map-hover').hidden === false);
+
+    // The map can also go away under a cursor that rests.
+    await browser.run(() => map.setView({ x: -3900, y: 8300 }, 6));
+    await waitFor(() => document.querySelector('.rnk-map-hover').hidden);
+    await browser.run((center) => map.setView(center, 6), { x, y });
+    await waitFor(() => !document.querySelector('.rnk-map-hover').hidden);
+
+    await browser.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 600, y: 360 }] });
+    await browser.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 640, y: 380 }] });
+    assert.equal(await browser.run(hoverText), '');
+    await browser.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await pause(100);
+    assert.equal(await browser.run(hoverText), '');
+    await browser.run(() => map.setPostals('off'));
+    await waitFor(() => document.querySelector('.rnk-map-hover') === null);
+  },
+);
+
+await check('the layer for Leaflet has the postal codes too, and no label over its buttons', async () => {
+  await openLeafletPage();
+  const [[code, x, y]] = await readData('postals.json');
+  const found = await browser.run(
+    async (at) => {
+      window.leaflet = openLeaflet({});
+      window.layer = createLayer({ postals: 'hover' }).addTo(leaflet);
+      await layer.ready;
+      leaflet.setView([at.y, at.x], 0, { animate: false });
+      await pause(300);
+      return (await layer.findPostal(at)).code;
+    },
+    { x, y },
+  );
+  assert.equal(found, code);
+  const [middle, button] = await browser.run(() => {
+    const middleOf = (element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      return [left + width / 2, top + height / 2];
+    };
+    const map = leaflet.getContainer();
+    return [middleOf(map), middleOf(map.querySelector('.leaflet-control-zoom-in'))];
+  });
+  // The page of the example has a map of its own.
+  const labelText = () => {
+    const label = leaflet.getContainer().querySelector('.rnk-map-hover');
+    return label.hidden ? '' : label.textContent;
+  };
+  await move(...middle);
+  await waitFor(() => leaflet.getContainer().querySelector('.rnk-map-hover')?.hidden === false);
+  assert.match(await browser.run(labelText), new RegExp(`^${code}, .+`));
+  await move(...button);
+  assert.equal(await browser.run(labelText), '');
+  await browser.run(() => layer.setPostals('always'));
+  await waitFor(() => leaflet.getContainer().querySelector('.rnk-map-name-postal'));
+  assert.equal(await browser.run(() => leaflet.getContainer().querySelector('.rnk-map-hover')), null);
 });
 
 await check('a CSS reset of the page does not let the map out of its element', async () => {
