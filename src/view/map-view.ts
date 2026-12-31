@@ -14,7 +14,7 @@ import type {
 } from '../api.ts';
 import { filesOf, type MapFiles } from '../data/files.ts';
 import { LanguageChoice } from '../names/language.ts';
-import { findPostal, nearestPostal } from '../names/postals.ts';
+import { PostalCodes } from '../names/postals.ts';
 import { findRoute, planRoute, routeOf } from '../routes/planner.ts';
 import { Camera } from './camera.ts';
 import { Drawing } from './drawing.ts';
@@ -64,6 +64,7 @@ export class RnkMapView implements MapView {
   readonly #followChanges = new Handlers<boolean>();
   readonly #progress = new Handlers<Progress>();
   readonly #language: LanguageChoice;
+  readonly #postals: PostalCodes;
   /** Counts the changes of the route: a `navigateTo` that finds its route after a newer one changes nothing. */
   #navigationCall = 0;
   #navigation: Navigation | null = null;
@@ -82,9 +83,9 @@ export class RnkMapView implements MapView {
     this.#language = new LanguageChoice(this.#files, options.language ?? 'en', (language) =>
       this.#drawing.setLanguage(language),
     );
-    const [ground, names, markers, hover] = ['ground', 'names', 'markers', 'hovers'].map((name) =>
-      layerIn(this.#box, `rnk-map-${name}`),
-    );
+    this.#postals = new PostalCodes(this.#files, () => this.#language.current);
+    const layers = ['ground', 'circles', 'names', 'markers', 'hovers'];
+    const [ground, circles, names, markers, hover] = layers.map((name) => layerIn(this.#box, `rnk-map-${name}`));
     this.#drawing = new Drawing({
       ground,
       names,
@@ -92,13 +93,14 @@ export class RnkMapView implements MapView {
       box: this.#box,
       files: this.#files,
       postals: options.postals ?? 'off',
+      codes: this.#postals,
       language: this.#language.first,
       onOpen: (error) => {
         showError(this.#box, error);
         this.#ready.settle(error);
       },
     });
-    this.#markers = new Markers(markers);
+    this.#markers = new Markers(markers, circles);
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     this.#motion = new Motion(this.#camera, () => reducedMotion.matches || !this.#drawing.isOpen);
     this.#gestures = this.#createGestures();
@@ -160,14 +162,21 @@ export class RnkMapView implements MapView {
     return findRoute(this.#files, from, to, () => this.#language.current);
   }
 
-  async nearestPostal(point: Point): Promise<NearestPostal | null> {
-    const [codes, roads] = await Promise.all([this.#files.postals(), this.#files.roads()]);
-    return nearestPostal(codes, roads, this.#language.current, point);
+  nearestPostal(point: Point): Promise<NearestPostal | null> {
+    return this.#postals.nearest(point);
   }
 
-  async findPostal(code: string | number): Promise<Postal | null> {
-    const [codes, roads] = await Promise.all([this.#files.postals(), this.#files.roads()]);
-    return findPostal(codes, roads, this.#language.current, code);
+  findPostal(code: string | number): Promise<Postal | null> {
+    return this.#postals.find(code);
+  }
+
+  searchPostals(start: string): Promise<Postal[]> {
+    return this.#postals.search(start);
+  }
+
+  setPostal(code: string | number, place: Point | null): void {
+    this.#postals.set(code, place);
+    this.#drawing.renewPostals();
   }
 
   setRoute(route: Pick<Route, 'points'> | null): void {

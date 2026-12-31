@@ -4,14 +4,14 @@
  */
 import type { MapFiles } from '../data/files.ts';
 import type { GroundMesh } from '../data/ground-file.ts';
-import type { PostalMode } from '../api.ts';
+import type { Point, PostalMode } from '../api.ts';
 import type { NameData, PostalCode } from '../data/name-files.ts';
 import { readColours } from '../ground/colours.ts';
 import { Renderer } from '../ground/renderer.ts';
 import { NameChoice, namesOf, postalNamesOf } from '../names/choice.ts';
 import type { Language } from '../names/language.ts';
 import { NameLayer } from '../names/name-layer.ts';
-import { plotText } from '../names/postals.ts';
+import { plotText, type PostalCodes } from '../names/postals.ts';
 import type { Line } from '../routes/route-line.ts';
 import { Hover } from './hover.ts';
 import { isSameView, type View } from './view.ts';
@@ -20,6 +20,7 @@ import { isSameView, type View } from './view.ts';
 const RETRY_MS = 5000;
 /** The view rests when it has not changed for this many milliseconds. */
 const REST_MS = 130;
+const NO_CODES: readonly PostalCode[] = [];
 /** The renderer smooths the edges itself, and an opaque canvas needs no mixing with the page. */
 const CONTEXT: WebGLContextAttributes = { alpha: false, antialias: false, depth: false, stencil: false };
 
@@ -33,6 +34,7 @@ export interface DrawingOptions {
   readonly files: MapFiles;
   readonly language: Promise<Language>;
   readonly postals: PostalMode;
+  readonly codes: PostalCodes;
   /** The first picture is there, or it cannot be drawn. After a lost context the same comes again. */
   onOpen(error: Error | null): void;
 }
@@ -58,8 +60,9 @@ export class Drawing {
   #nameData: NameData | null = null;
   #names: NameChoice | null = null;
   #postalMode: PostalMode;
+  #codes = NO_CODES;
   /** The codes that stand on the map. */
-  #codes: readonly PostalCode[] = [];
+  #writtenCodes = NO_CODES;
   #hover: Hover | null = null;
   #state: 'waiting' | 'reading' | 'open' | 'over' = 'waiting';
   #hasOpened = false;
@@ -124,13 +127,18 @@ export class Drawing {
       context.font = `${font} ${family}`;
       return context.measureText(text).width;
     };
-    const names = [...namesOf(this.#nameData, language, measure), ...postalNamesOf(this.#codes, measure)];
+    const names = [...namesOf(this.#nameData, language, measure), ...postalNamesOf(this.#writtenCodes, measure)];
     this.#names = new NameChoice(names);
     this.#drawNames();
   }
 
   setPostals(mode: PostalMode): void {
     this.#postalMode = mode;
+    this.renewPostals();
+  }
+
+  /** Reads the codes again: one of them or the mode has changed. */
+  renewPostals(): void {
     if (this.#nameData !== null) this.#showPostals().catch(console.error);
   }
 
@@ -138,15 +146,21 @@ export class Drawing {
   async #showPostals(): Promise<void> {
     const { files, box, hover } = this.#options;
     const mode = this.#postalMode;
-    const codes = mode === 'off' ? [] : await files.postals();
+    const codes = mode === 'off' ? NO_CODES : await this.#options.codes.list();
     const roads = mode === 'hover' ? await files.roads() : null;
     if (this.#isOver() || mode !== this.#postalMode) return;
-    this.#hover?.destroy();
-    this.#hover =
-      roads && new Hover(box, hover, this.#view!, (place) => plotText(codes, roads, this.#language!, place));
-    const shown = mode === 'always' ? codes : [];
-    if (shown.length === this.#codes.length) return;
-    this.#codes = shown;
+    this.#codes = codes;
+    if (roads === null) {
+      this.#hover?.destroy();
+      this.#hover = null;
+    } else {
+      const textAt = (place: Point): string => plotText(this.#codes, roads, this.#language!, place);
+      this.#hover ??= new Hover(box, hover, this.#view!, textAt);
+      this.#hover.place(this.#view!);
+    }
+    const written = mode === 'always' ? codes : NO_CODES;
+    if (written === this.#writtenCodes) return;
+    this.#writtenCodes = written;
     this.setLanguage(this.#language!);
   }
 

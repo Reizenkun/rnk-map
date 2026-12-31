@@ -1,12 +1,4 @@
 // The field that finds a postal code. What the player types gives up to five codes, and Enter takes the first one.
-const MOST_CODES = 5;
-
-/** The rows `["1000", x, y]` of the file, read with the first search. */
-let file = null;
-function readCodes() {
-  file ??= fetch(new URL('data/postals.json', import.meta.url)).then((answer) => answer.json());
-  return file;
-}
 
 /** `choose` gets the code that the player takes, and `null` when the field is empty again. */
 export function createSearch(choose) {
@@ -16,9 +8,7 @@ export function createSearch(choose) {
 
   async function find() {
     const text = field.value.trim();
-    if (text === '') return [];
-    const rows = (await readCodes()).filter(([code]) => code.startsWith(text)).slice(0, MOST_CODES);
-    return Promise.all(rows.map(([code]) => map.findPostal(code)));
+    return text === '' ? [] : map.searchPostals(text);
   }
 
   function take(postal) {

@@ -32,8 +32,12 @@ export interface Marker extends Point {
   icon?: string | HTMLElement;
   /** A text under the marker. It is shown as plain text, never as HTML. */
   label?: string;
-  /** The colour of the default pin, as in CSS. */
+  /** `hover`: the label is there only while the cursor is on the marker. Default: `always`. */
+  labelMode?: 'always' | 'hover';
+  /** The colour of the default pin and of the circle, as in CSS. */
   color?: string;
+  /** Metres. A circle on the ground around the place, in the colour of the marker. It comes in place of the default pin. */
+  radius?: number;
 }
 
 export interface Player extends Point {
@@ -112,6 +116,10 @@ export interface MapView {
   nearestPostal(point: Point): Promise<NearestPostal | null>;
   /** Where a postal code is. `null` when there is no such code. */
   findPostal(code: string | number): Promise<Postal | null>;
+  /** The codes that start with a text, five at the most. Capitals do not matter. */
+  searchPostals(start: string): Promise<Postal[]>;
+  /** Adds a code to this map, or moves the one with the same text. `null` removes it. */
+  setPostal(code: string | number, place: Point | null): void;
   /** Shows a route that stays as it is. `null` removes it. Ends `navigateTo`. */
   setRoute(route: Pick<Route, 'points'> | null): void;
   /**

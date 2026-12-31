@@ -4,8 +4,8 @@ import { toWorld, type View } from './view.ts';
 
 /** The label stands this many pixels from the cursor, on the other side of it near the edge of the map. */
 const OFF_PX = 14;
-/** Parts of a Leaflet map that lie over the ground. */
-const COVER = '.leaflet-control-container, .leaflet-popup';
+/** Markers with a label of their own at the cursor, and the parts of a Leaflet map that lie over the ground. */
+const COVER = '.rnk-map-label-on-hover, .leaflet-control-container, .leaflet-popup';
 
 export class Hover {
   readonly #box: HTMLElement;

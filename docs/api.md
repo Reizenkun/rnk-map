@@ -52,12 +52,16 @@ Each step shows half as much of the world. The zoom can be any number up to 7, f
 
 A marker has these fields:
 
-| Field    |                                                                                                                      |
-| -------- | -------------------------------------------------------------------------------------------------------------------- |
-| `x`, `y` | The place.                                                                                                           |
-| `icon`   | The address of an image, or an element of your own. Its middle is on the place. Without an icon the marker is a pin. |
-| `label`  | A text under the marker. It is shown as plain text, never as HTML.                                                   |
-| `color`  | The colour of the pin, as in CSS.                                                                                    |
+| Field       |                                                                                                                      |
+| ----------- | -------------------------------------------------------------------------------------------------------------------- |
+| `x`, `y`    | The place.                                                                                                           |
+| `icon`      | The address of an image, or an element of your own. Its middle is on the place. Without an icon the marker is a pin. |
+| `label`     | A text under the marker. It is shown as plain text, never as HTML.                                                   |
+| `labelMode` | `'always'`, or `'hover'`: the label is there only while the cursor is on the marker. Default: `'always'`.            |
+| `color`     | The colour of the pin and of the circle, as in CSS.                                                                  |
+| `radius`    | Metres. A circle on the ground around the place, nearly transparent. It comes in place of the pin.                   |
+
+With a `radius` and an `icon` the marker has both. The circle does not feel the mouse: a click on it is a click on the map.
 
 Give the same element as `icon` each time when a marker only moves. A new element makes the marker anew.
 
@@ -88,11 +92,13 @@ In `nextTurn`, `at` is the place of the turn, `distance` the metres to it and `s
 
 ## Postal codes
 
-|                                  |                                                                                                        |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `map.setPostals(mode)`           | `'off'`, `'hover'` or `'always'`.                                                                      |
-| `await map.nearestPostal(point)` | The nearest code to a place: `{ code, at, street, distance }`. `null` only when the file has no codes. |
-| `await map.findPostal(code)`     | Where a code is: `{ code, at, street }`. `null` when there is no such code.                            |
+|                                  |                                                                                                               |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `map.setPostals(mode)`           | `'off'`, `'hover'` or `'always'`.                                                                             |
+| `await map.nearestPostal(point)` | The nearest code to a place: `{ code, at, street, distance }`. `null` only when the file has no codes.        |
+| `await map.findPostal(code)`     | Where a code is: `{ code, at, street }`. `null` when there is no such code.                                   |
+| `await map.searchPostals(text)`  | The codes that start with a text, five at the most: a list of `{ code, at, street }`. Capitals do not matter. |
+| `map.setPostal(code, place)`     | Adds a code of your own to this map, or moves the code with the same text. `null` removes it.                 |
 
 - `'hover'` shows the code and the nearest street in a small label at the cursor, at every zoom. The label is not there while the map is dragged, for a finger, and more than 200 m away from the nearest code.
 - `'always'` writes the codes on the map from zoom 5.3. The names of streets and districts go before them.
@@ -101,7 +107,9 @@ In `nextTurn`, `at` is the place of the turn, `distance` the metres to it and `s
 
 `nearestPostal` answers a code also when it is far away, so look at `distance` when a place can lie in the sea or in the mountains.
 
-The library has no search field. The one of the resource is in [search.js](../resource/rnk-map/web/search.js): it reads `postals.json` for the codes that start with a text, and `findPostal` for the place and the street.
+A code is a text, so `setPostal('LS-12', { x: 215, y: -810 })` is as good as a number. The change counts for this map only: for both modes, for `nearestPostal`, `findPostal` and `searchPostals`. The file stays as it is.
+
+The library has no search field. The one of the resource is in [search.js](../resource/rnk-map/web/search.js), and it uses `searchPostals`.
 
 ## Events
 
@@ -130,4 +138,4 @@ import { createLeafletLayer } from 'https://cfx-nui-rnk-map/web/rnk-map-leaflet.
 const world = createLeafletLayer(L, { theme, language, postals, dataUrl }).addTo(map);
 ```
 
-`L` is the Leaflet of your page, version 1.9. The layer is a normal layer of Leaflet with these additions: `ready`, `setTheme`, `setLanguage`, `setPostals`, `nearestPostal`, `findPostal`, `findRoute` and `setRoute`. They do the same as above. When you add the layer again after you removed it, it has a new `ready`. Remove the layer, or call `map.remove()`, to give the video memory back.
+`L` is the Leaflet of your page, version 1.9. The layer is a normal layer of Leaflet with these additions: `ready`, `setTheme`, `setLanguage`, `setPostals`, `nearestPostal`, `findPostal`, `searchPostals`, `setPostal`, `findRoute` and `setRoute`. They do the same as above. When you add the layer again after you removed it, it has a new `ready`. Remove the layer, or call `map.remove()`, to give the video memory back.

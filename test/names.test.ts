@@ -4,7 +4,7 @@ import { MapFiles } from '../src/data/files.ts';
 import { RoadGraph } from '../src/routes/road-graph.ts';
 import { NameChoice, chooseNames, growthOf, namesOf, postalNamesOf } from '../src/names/choice.ts';
 import { DEFAULT_LANGUAGE, LanguageChoice } from '../src/names/language.ts';
-import { findPostal, nearestPostal, plotText } from '../src/names/postals.ts';
+import { PostalCodes, findPostal, nearestPostal, plotText } from '../src/names/postals.ts';
 import { scaleAt, type View } from '../src/view/view.ts';
 import { ISLAND } from './support/stand-in.ts';
 
@@ -152,6 +152,34 @@ test('the nearest postal code, the place of a code, and the text under the curso
   // A code without a street in reach, and the open sea.
   assert.equal(plotText([['104', 0, -1000]], roads, DEFAULT_LANGUAGE, { x: 0, y: -1000 }), '104');
   assert.equal(textAt(-450, -1800), '');
+});
+
+test('a map changes its own postal codes and not those of the other maps', async () => {
+  const roads = new RoadGraph(ISLAND.roads);
+  const files = { postals: async () => ISLAND.postals, roads: async () => roads } as unknown as MapFiles;
+  const [own, other] = [0, 1].map(() => new PostalCodes(files, () => DEFAULT_LANGUAGE));
+  const before = await own.list();
+  assert.equal(await own.list(), before);
+
+  own.set('LS-12', { x: 100, y: -500 });
+  own.set('0101', { x: 200, y: -500 });
+  own.set(102, { x: 300, y: -500 });
+  own.set('103', null);
+  own.set('104', { x: 400, y: -500 });
+  assert.notEqual(await own.list(), before);
+  assert.deepEqual((await own.find('LS-12'))?.at, { x: 100, y: -500 });
+  assert.equal((await own.nearest({ x: 300, y: -500 }))?.code, '102');
+  assert.equal(await own.find('103'), null);
+  const found = async (text: string) => (await own.search(text)).map(({ code }) => code);
+  assert.deepEqual(
+    [await found('ls'), await found('10'), await found('0')],
+    [['LS-12'], ['101', '102', '104'], ['0101']],
+  );
+
+  // A code that is the whole text comes first.
+  own.set('1', { x: 0, y: -500 });
+  assert.equal((await found('1'))[0], '1');
+  assert.deepEqual(await other.list(), ISLAND.postals);
 });
 
 test('a long name breaks into lines', async () => {

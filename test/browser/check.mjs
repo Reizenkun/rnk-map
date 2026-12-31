@@ -134,6 +134,13 @@ async function click(x, y) {
   await browser.mouse('mouseReleased', x, y, { buttons: 0 });
 }
 
+const move = (x, y, more = { button: 'none', buttons: 0 }) => browser.mouse('mouseMoved', x, y, more);
+
+const hoverText = () => {
+  const label = document.querySelector('.rnk-map-hover');
+  return label === null || label.hidden ? '' : label.textContent;
+};
+
 const readData = (name) => browser.run(async (path) => (await fetch(path)).json(), `/dist/data/${name}`);
 
 const near = (value, wanted, by) => assert.ok(Math.abs(value - wanted) <= by, `${value} is not near ${wanted}`);
@@ -347,6 +354,60 @@ await check('a click gives the place under the cursor, and a marker its id', asy
   near(clicks[0].x, 304, 1);
   near(clicks[0].y, -1348, 1);
   assert.deepEqual(markers, ['garage']);
+});
+
+await check('a label can come under the cursor only, in place of the postal code', async () => {
+  await openMap({ ...START, postals: 'hover' });
+  await browser.run(() => map.ready);
+  const label = () => {
+    const element = document.querySelector('.rnk-map-label');
+    return getComputedStyle(element).display === 'none' ? '' : element.textContent;
+  };
+  await browser.run(() => map.setMarker('shop', { x: 0, y: -1500, label: 'Shop', labelMode: 'hover' }));
+  await waitFor(() => document.querySelector('.rnk-map-hover'));
+  await move(700, 340);
+  assert.notEqual(await browser.run(hoverText), '');
+  assert.equal(await browser.run(label), '');
+  await move(640, 340);
+  assert.deepEqual([await browser.run(label), await browser.run(hoverText)], ['Shop', '']);
+  writeFileSync(join(pictures, 'label.png'), await browser.picture());
+  await move(700, 340);
+  assert.equal(await browser.run(label), '');
+  assert.notEqual(await browser.run(hoverText), '');
+});
+
+await check('a circle has its size in metres, takes no mouse and stays while a part of it is in the view', async () => {
+  await openMap(START);
+  await browser.run(() => map.ready);
+  await browser.run(() => map.setMarker('zone', { x: 0, y: -1500, radius: 304, color: 'rgb(200, 80, 0)' }));
+  const circle = () => {
+    const element = document.querySelector('.rnk-map-circle');
+    if (element === null) return null;
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return [left + width / 2, top + height / 2, width, height];
+  };
+  await pause(100);
+  const wanted = [640, 360, 200, 200];
+  (await browser.run(circle)).forEach((value, i) => near(value, wanted[i], 1));
+  assert.equal(await browser.run(() => document.querySelector('.rnk-map-pin')), null);
+  writeFileSync(join(pictures, 'circle.png'), await browser.picture());
+  await click(650, 370);
+  const { clicks, markers } = await browser.run(() => seen);
+  assert.deepEqual([clicks.length, markers], [1, []]);
+  await browser.run(() => map.setView({ x: 0, y: -1500 }, 5));
+  await pause(700);
+  near((await browser.run(circle))[2], 400, 2);
+  // The middle of the circle is out of the view, and its edge still shows.
+  await browser.run(() => map.setView({ x: 1125, y: -1500 }));
+  await pause(700);
+  near((await browser.run(circle))[0], -100, 2);
+  await browser.run(() => map.setView({ x: 1350, y: -1500 }));
+  await pause(700);
+  assert.equal(await browser.run(circle), null);
+  await browser.run(() => map.setView({ x: 0, y: -1500 }));
+  await pause(700);
+  await browser.run(() => map.setMarker('zone', null));
+  assert.equal(await browser.run(circle), null);
 });
 
 await check('a drag moves the map with the cursor, is no click and ends the following', async () => {
@@ -582,12 +643,6 @@ await check('the ground stays under the markers while Leaflet zooms, also when a
 
 // The names and the postal codes ------------------------------------------------------------------------------------------
 
-const hoverText = () => {
-  const label = document.querySelector('.rnk-map-hover');
-  return label === null || label.hidden ? '' : label.textContent;
-};
-const move = (x, y, more = { button: 'none', buttons: 0 }) => browser.mouse('mouseMoved', x, y, more);
-
 await check('a street name grows evenly with the wheel, and at rest its letters have the new size', async () => {
   // The island has one street name, so no other one takes its place while the zoom changes.
   await openMap({ dataUrl: `${address}/island/`, center: { x: -500, y: -1000 }, zoom: 4.7 });
@@ -762,6 +817,33 @@ await check(
   },
 );
 
+await check('a postal code of your own shows on the map and under the cursor, also after a move', async () => {
+  // Over the sea, where no other name takes the place.
+  await openMap({ center: { x: 3000, y: -3000 }, zoom: 6, postals: 'always' });
+  await browser.run(() => map.ready);
+  const place = () => {
+    const name = [...document.querySelectorAll('.rnk-map-name-postal')].find(
+      ({ textContent }) => textContent === 'LS-1',
+    );
+    return name?.getBoundingClientRect().left ?? null;
+  };
+  await browser.run(() => map.setPostal('LS-1', { x: 3000, y: -3000 }));
+  await waitFor(place);
+  near(await browser.run(place), 640, 1);
+  // 40 metres are 53 pixels here.
+  await browser.run(() => map.setPostal('LS-1', { x: 3040, y: -3000 }));
+  await pause(300);
+  near(await browser.run(place), 693, 1);
+  await browser.run(() => map.setPostals('hover'));
+  await waitFor(() => document.querySelector('.rnk-map-hover'));
+  await move(693, 360);
+  assert.equal(await browser.run(hoverText), 'LS-1');
+  // The label changes under a cursor that rests.
+  await browser.run(() => map.setPostal('LS-1', null));
+  await waitFor(() => document.querySelector('.rnk-map-hover').hidden);
+  assert.equal(await browser.run(() => map.findPostal('LS-1')), null);
+});
+
 await check('the layer for Leaflet has the postal codes too, and no label over its buttons', async () => {
   await openLeafletPage();
   const [[code, x, y]] = await readData('postals.json');
@@ -772,12 +854,14 @@ await check('the layer for Leaflet has the postal codes too, and no label over i
       await layer.ready;
       leaflet.setView([at.y, at.x], 0, { animate: false });
       await pause(300);
-      return [(await layer.nearestPostal(at)).code, (await layer.findPostal(code)).at];
+      layer.setPostal('LS-1', { x: 0, y: 0 });
+      const own = (await layer.searchPostals('ls')).map(({ code }) => code);
+      return [(await layer.nearestPostal(at)).code, (await layer.findPostal(code)).at, own];
     },
     { x, y },
     code,
   );
-  assert.deepEqual(found, [code, { x, y }]);
+  assert.deepEqual(found, [code, { x, y }, ['LS-1']]);
   const [middle, button] = await browser.run(() => {
     const middleOf = (element) => {
       const { left, top, width, height } = element.getBoundingClientRect();

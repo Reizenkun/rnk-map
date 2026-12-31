@@ -2,6 +2,8 @@
 
 ## 1.2.0
 
+- Library: `setPostal` adds a postal code of your own to a map, moves one or removes it, and `searchPostals` finds the codes that start with a text. The layer for Leaflet has both.
+- Library: a marker can show its label only under the cursor (`labelMode: 'hover'`), and it can have a circle on the ground (`radius` in metres).
 - The next turn names the street behind the crossing. About 2.5 % of the texts had no name or a wrong one: that of a short piece of road inside the crossing, or that of a street behind the turn after it.
 
 ## 1.1.1
