@@ -12,6 +12,9 @@ Game = {
     focus = false,
     pauseMenu = false,
     waypoint = nil,
+    -- By the handle: { sprite = ..., x = ..., y = ..., colour = ..., alpha = ..., display = ..., type = ... }
+    blips = {},
+    texts = {}, -- the texts of the game by their key
     printed = {}, -- the lines in the console
     disabled = {}, -- the controls that are off in this frame
     ped = { x = 10.0, y = 20.0, z = 30.0, heading = 90.0 },
@@ -78,16 +81,52 @@ function RegisterNUICallback(name, handler) Game.callbacks[name] = handler end
 function RegisterCommand(name, handler) Game.commands[name] = handler end
 function RegisterKeyMapping(command, _, _, key) Game.key = command .. ' ' .. key end
 function IsWaypointActive() return Game.waypoint ~= nil end
-function GetFirstBlipInfoId() return Game.hasBlip == false and 0 or 8 end
-function DoesBlipExist(blip) return blip ~= 0 end
-function GetBlipInfoIdCoord(blip) return blip ~= 0 and Game.waypoint or { x = 0.0, y = 0.0 } end
+function RequestStreamedTextureDict() end
+function GetLabelText(key) return Game.texts[key] or 'NULL' end
+
+-- The waypoint is the blip 8. The other ones come in the order of their handles.
+local lastBlip = 0
+function GetNextBlipInfoId(sprite)
+    local after = lastBlip
+    lastBlip = 0
+    for handle, blip in pairs(Game.blips) do
+        if blip.sprite == sprite and handle > after and (lastBlip == 0 or handle < lastBlip) then
+            lastBlip = handle
+        end
+    end
+    return lastBlip
+end
+function GetFirstBlipInfoId(sprite)
+    if sprite == 8 then
+        return Game.hasBlip == false and 0 or 8
+    end
+    Game.reads = (Game.reads or 0) + 1
+    lastBlip = 0
+    return GetNextBlipInfoId(sprite)
+end
+function DoesBlipExist(blip) return blip == 8 or Game.blips[blip] ~= nil end
+function GetBlipInfoIdCoord(blip)
+    return Game.blips[blip] or blip == 8 and Game.waypoint or { x = 0.0, y = 0.0 }
+end
+function GetBlipColour(blip) return Game.blips[blip].colour or 0 end
+function GetBlipAlpha(blip) return Game.blips[blip].alpha or 255 end
+function GetBlipInfoIdDisplay(blip) return Game.blips[blip].display or 4 end
+function GetBlipInfoIdType(blip) return Game.blips[blip].type or 4 end
+function GetMainPlayerBlipId() return 1 end
+function GetNorthRadarBlip() return 2 end
 function SetNewWaypoint(x, y) Game.waypoint = { x = x, y = y } end
 function SetWaypointOff() Game.waypoint = nil end
 function DisableControlAction(_, control) Game.disabled[control] = true end
 function IsDisabledControlPressed() return false end
 function print(line) table.insert(Game.printed, line) end
 function GetCurrentResourceName() return 'rnk-map' end
-function TriggerEvent(name, ...) table.insert(Game.events, { name = name, ... }) end
+function TriggerEvent(name, ...)
+    -- The talk with the imports is not for other resources.
+    if name ~= 'rnk-map:askBlips' and name ~= 'rnk-map:blipNotes' then
+        table.insert(Game.events, { name = name, ... })
+    end
+    Game.fire(name, ...)
+end
 function AddEventHandler(name, handler)
     handlers[name] = handlers[name] or {}
     table.insert(handlers[name], handler)

@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { colourOf, partsOf } from '../resource/rnk-map/web/icons.js';
+import { read, start } from './support/lua.mjs';
+
+/** Lua that lists markers as text, in the order of their names. */
+const LIST = `
+  function list(markers)
+    local texts = {}
+    for _, m in ipairs(markers) do
+      texts[#texts + 1] = ('%s %s %s,%s %s %s %s'):format(m.id, m.sprite, m.x, m.y, m.color, m.category, m.label)
+    end
+    table.sort(texts)
+    return table.concat(texts, '; ')
+  end
+`;
+const SHOPS = `${LIST}
+  Game.texts.BLIP_52 = 'Criminal Holdups'
+  Game.blips[100] = { sprite = 52, x = 10.0, y = 20.0, colour = 2 }
+  Game.blips[101] = { sprite = 52, x = 30.0, y = 40.0 }
+`;
+
+test('the map opens with the blips that the game shows on its main map', () => {
+  const run = start();
+  run(`${SHOPS}
+    Game.blips[1] = { sprite = 6, x = 0.0, y = 0.0 }
+    Game.blips[2] = { sprite = 7, x = 0.0, y = 0.0 }
+    Game.blips[102] = { sprite = 60, x = 1.0, y = 2.0, colour = 5, display = 8 }
+    Game.blips[103] = { sprite = 60, x = 1.0, y = 2.0, alpha = 0 }
+    Game.blips[104] = { sprite = 9, x = 1.0, y = 2.0, type = 7 }
+    Game.blips[105] = { sprite = 5, x = 1.0, y = 2.0, type = 11 }
+    for i, display in ipairs({ 0, 1, 5, 7, 9 }) do
+      Game.blips[110 + i] = { sprite = 60, x = 1.0, y = 2.0, display = display }
+    end
+    Game.waypoint = { x = 5.0, y = 5.0 }
+    Game.exports.Open()`);
+  assert.equal(
+    run("return list(Game.last('open').blips)"),
+    [
+      'blip:100 52 10.0,20.0 2 shops Criminal Holdups',
+      'blip:101 52 30.0,40.0 0 shops Criminal Holdups',
+      'blip:102 60 1.0,2.0 5 services nil',
+    ].join('; '),
+  );
+});
+
+test('only the changes of the blips are sent while the map is open', () => {
+  const run = start();
+  run(`${SHOPS} Game.exports.Open() Game.pass(3000)`);
+  assert.equal(run("return select(2, Game.last('markers'))"), '0');
+
+  run('Game.blips[101] = nil Game.blips[100].colour = 5 Game.blips[107] = { sprite = 900, x = 1.0, y = 1.0 }');
+  run(`Game.pass(1500)
+    set, remove = {}, {}
+    for _, message in ipairs(Game.messages) do
+      for _, m in ipairs(message.set or {}) do set[#set + 1] = m end
+      for _, id in ipairs(message.remove or {}) do remove[#remove + 1] = id end
+    end`);
+  assert.equal(
+    run("return list(set), table.concat(remove, ' ')"),
+    'blip:100 52 10.0,20.0 5 shops Criminal Holdups; blip:107 900 1.0,1.0 0 property nil blip:101',
+  );
+});
+
+test('a blip on a vehicle follows it at each interval, and one that is hidden goes', () => {
+  const run = start();
+  run('Game.blips[100] = { sprite = 225, x = 1.0, y = 1.0, type = 1 } Game.exports.Open() Game.pass(200)');
+  run('Game.blips[100].x = 50.0 Game.pass(110)');
+  assert.equal(run("local m = Game.last('markers') return m.set[1].x, #m.remove"), '50.0 0');
+  run('Game.blips[100].alpha = 0 Game.pass(110)');
+  assert.equal(run("local m = Game.last('markers') return #m.set, m.remove[1]"), '0 blip:100');
+});
+
+test('the blips are not read while the map is closed or when the server does not want them', () => {
+  const closed = start();
+  closed(`${SHOPS} Game.pass(3000) Game.exports.Open() Game.exports.Close() Game.reads = 0 Game.pass(3000)`);
+  assert.equal(closed('return Game.reads'), '0');
+
+  const off = start({ config: 'Config.Blips = false' });
+  off(`${SHOPS} Game.exports.Open() Game.pass(3000)`);
+  assert.equal(off("local m = Game.last('open') return Game.reads, #m.blips"), 'nil 0');
+});
+
+test('a script can tell the name, the category and the radius of its blip', () => {
+  const run = start();
+  run(`${LIST}
+    Game.texts.BLIP_CAT_12 = 'Stores'
+    Game.blips[100] = { sprite = 52, x = 1.0, y = 2.0 }
+    Game.blips[101] = { sprite = 9, x = 3.0, y = 4.0, type = 7 }
+    Game.exports.Open()
+    TriggerEvent('rnk-map:blipNotes', { ['100'] = { name = '~r~Bakery', category = 12 }, [101] = { radius = 50.0 } })
+    Game.pass(1500)`);
+  assert.equal(
+    run("local set = Game.last('markers').set return list(set), set[1].radius, set[2].radius"),
+    'blip:100 52 1.0,2.0 0 Stores Bakery; blip:101 nil 3.0,4.0 0 areas nil 50.0 nil',
+  );
+});
+
+test('an old config.lua shows the blips, and own lines change their groups', () => {
+  const old = start({ config: 'Config.Blips = nil Config.BlipCategories = nil' });
+  old(`${SHOPS} Game.exports.Open()`);
+  assert.equal(old("local m = Game.last('open') return #m.blips, m.blips[1].category"), '2 shops');
+
+  const own = start({ config: "Config.BlipCategories = { [52] = 'Food' }" });
+  own(`${SHOPS} Game.blips[102] = { sprite = 110, x = 1.0, y = 2.0 } Game.exports.Open()`);
+  assert.match(own("return list(Game.last('open').blips)"), /blip:100 52 .* Food .*blip:102 110 .* shops/);
+});
+
+test('the page knows the colours and the pictures of the numbers', () => {
+  // A great number is the colour itself, and the game can give it as a negative one.
+  assert.deepEqual([1, 0xff8000ff, -8388353, 'red'].map(colourOf), ['#e03232', '#ff8000ff', '#ff8000ff', 'red']);
+  // A cell of the first sheet, one of the second, two over each other, and none.
+  assert.deepEqual(partsOf(52), [[0, 576, 0, 64, 64]]);
+  assert.deepEqual(partsOf(63), [[1, 640, 576, 64, 64]]);
+  assert.equal(partsOf(350).length, 2);
+  assert.deepEqual(partsOf(1), []);
+});
+
+test('each icon is in one group only', () => {
+  const lists = [...read('resource', 'rnk-map', 'categories.lua').matchAll(/= \{([\d,\s]+)\}/g)];
+  const sprites = lists.flatMap(([, list]) => list.split(',').map(Number));
+  assert.ok(sprites.length > 100);
+  assert.equal(new Set(sprites).size, sprites.length);
+});

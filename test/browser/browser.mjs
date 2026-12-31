@@ -91,12 +91,14 @@ export async function openBrowser({ width = 1280, height = 720, scale = 1, args 
       listeners.add(({ method, params }) => {
         if (method !== 'Fetch.requestPaused') return;
         const bytes = answerOf(params.request.url);
-        const type = params.request.url.endsWith('.css') ? 'text/css' : 'text/javascript';
+        // The pictures of the game come without the permission to read them.
+        const isPicture = params.request.url.startsWith('https://nui-img/');
+        const type = isPicture ? 'image/png' : params.request.url.endsWith('.css') ? 'text/css' : 'text/javascript';
         void send('Fetch.fulfillRequest', {
           requestId: params.requestId,
           responseCode: bytes === null ? 404 : 200,
           responseHeaders: [
-            { name: 'access-control-allow-origin', value: '*' },
+            ...(isPicture ? [] : [{ name: 'access-control-allow-origin', value: '*' }]),
             { name: 'content-type', value: type },
           ],
           body: Buffer.from(bytes ?? '').toString('base64'),

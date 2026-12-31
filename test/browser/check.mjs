@@ -13,10 +13,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, hasData } from '../../scripts/data-files.mjs';
 import { serve } from '../../scripts/serve.mjs';
+import { iconSheet } from '../support/icon-sheet.mjs';
 import { ISLAND } from '../support/stand-in.ts';
 import { openBrowser, pause } from './browser.mjs';
 
 const RESOURCE = 'https://cfx-nui-rnk-map/';
+const GAME_PICTURES = 'https://nui-img';
+const SHEET = iconSheet();
 const PAGES = [
   ['resource', 'release/rnk-map/web/index.html'],
   ['plain', 'examples/plain/index.html'],
@@ -37,6 +40,7 @@ const STAND_IN = {
 /** The files of the resource at its address in the game, and the island in place of map files that are not there. */
 function answerOf(url) {
   const { origin, pathname } = new URL(url);
+  if (origin === GAME_PICTURES) return SHEET;
   const name = pathname.split('/').pop();
   if (pathname.includes('/island/') || (!hasData() && pathname.includes('/data/'))) return STAND_IN[name] ?? null;
   const folder = `${origin}/` === RESOURCE ? join(ROOT, 'release', 'rnk-map') : ROOT;
@@ -46,7 +50,10 @@ function answerOf(url) {
 
 const { address, stop } = await serve(8090);
 const browser = await openBrowser();
-await browser.intercept([`${RESOURCE}*`, '*/island/*', ...(hasData() ? [] : ['*/data/*'])], answerOf);
+await browser.intercept(
+  [`${RESOURCE}*`, `${GAME_PICTURES}/*`, '*/island/*', ...(hasData() ? [] : ['*/data/*'])],
+  answerOf,
+);
 let failures = 0;
 
 /** Runs one check. A page that writes an error or a warning into the console fails it. */
@@ -187,7 +194,7 @@ await check('the card of a waypoint names its postal code, and does not when the
   ]) {
     await browser.goto(`${address}/release/rnk-map/web/index.html?postals=${postals}`);
     await waitFor(isDrawn);
-    await click(749, 448);
+    await click(700, 500);
     await waitFor(() => document.getElementById('rest').textContent.includes('min'));
     assert.match(await browser.run(() => document.getElementById('rest').textContent), wanted);
   }
@@ -224,7 +231,7 @@ await check('the search takes a postal code, goes there and sets the waypoint', 
   assert.deepEqual(await browser.run(() => document.getElementById('code').value), '');
   assert.ok(await browser.run(isOpen));
   await type('00');
-  await waitFor(() => document.getElementById('codes').textContent === 'No such number');
+  await waitFor(() => document.getElementById('codes').textContent === 'No such code');
   await press('Enter', '\r');
   await press('Escape');
   await type(code);
@@ -253,6 +260,7 @@ await check('the search takes a postal code, goes there and sets the waypoint', 
     zoom: 5,
     player: { x: 215, y: -810 },
     waypoint: false,
+    blips: [],
   };
   await browser.run((data) => window.postMessage(data), { ...message, postals: 'hover', clickSetsWaypoint: false });
   await waitFor(isDrawn);
@@ -264,6 +272,131 @@ await check('the search takes a postal code, goes there and sets the waypoint', 
   assert.ok(await browser.run(() => document.getElementById('card').hidden));
   await browser.run((data) => window.postMessage(data), { ...message, postals: 'off', clickSetsWaypoint: true });
   await waitFor(() => document.getElementById('search').hidden);
+});
+
+/** Opens the page of the resource as client.lua does: `places` are blips and markers. The page has them in `sent`. */
+async function openPage(places, shown = places.length) {
+  await browser.goto(`${address}/release/rnk-map/web/index.html`);
+  const message = { action: 'open', language: 'en', theme: 'dark', postals: 'hover', zoom: 4, clickSetsWaypoint: true };
+  const player = { x: 0, y: -1500 };
+  await browser.run((data) => window.postMessage(data), {
+    ...message,
+    player,
+    waypoint: false,
+    blips: places,
+  });
+  await waitFor(isDrawn);
+  await waitFor((count) => document.querySelectorAll('.rnk-map-marker').length === count, shown);
+  await pause(300);
+}
+
+/** The colours of the screen at some places, as `[red, green, blue]`. A picture of another address cannot be read in the page. */
+async function coloursAt(points) {
+  return browser.run(
+    async (picture, places) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${picture}`;
+      await image.decode();
+      const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+      context.drawImage(image, 0, 0);
+      return places.map(([x, y]) => [...context.getImageData(x, y, 1, 1).data].slice(0, 3));
+    },
+    (await browser.picture()).toString('base64'),
+    points,
+  );
+}
+
+const zoomOfBox = () => document.querySelector('.rnk-map-box').dataset.zoom;
+
+// The page is 1152 x 648 pixels in the middle of the screen, so its middle is that of the screen.
+const SHOP = { id: 'blip:1', x: 304, y: -1500, sprite: 52, color: 2, label: '24/7', category: 'shops' };
+const GANG = {
+  id: 'marker:gangs:1',
+  x: -304,
+  y: -1500,
+  sprite: 1,
+  color: 0x0080ffff,
+  label: 'Gang',
+  category: 'Gangs',
+};
+
+await check('a blip has the icon of the game in its colour, and one without an icon is a dot', async () => {
+  await openPage([SHOP, GANG]);
+  const [shop, edge, dot, dotEdge] = await coloursAt([
+    [740, 360],
+    [740 + 9, 360],
+    [540, 360],
+    [540 + 9, 360],
+  ]);
+  shop.forEach((value, i) => near(value, [0x71, 0xcb, 0x71][i], 8));
+  assert.ok(Math.max(...edge) < 40, `the edge is ${edge}`);
+  dot.forEach((value, i) => near(value, [0x00, 0x80, 0xff][i], 8));
+  assert.ok(Math.max(...dotEdge) < 110, `the edge of the dot is ${dotEdge}`);
+  await move(740, 360);
+  assert.equal(await browser.run(hoverText), '');
+  assert.equal(
+    await browser.run(() => document.querySelector('.rnk-map-marker:hover .rnk-map-label').textContent),
+    '24/7',
+  );
+});
+
+await check('the icons are smaller when the map is far, and stay on their place', async () => {
+  await openPage([SHOP, GANG]);
+  // The width of each icon, and how far its middle is from its place.
+  const icons = () =>
+    [...document.querySelectorAll('.icon')].map((icon) => {
+      const [box, place] = [icon, icon.closest('.rnk-map-marker')].map((element) => element.getBoundingClientRect());
+      return [box.width, box.left + box.width / 2 - place.left, box.top + box.height / 2 - place.top].join(' ');
+    });
+  assert.deepEqual(await browser.run(icons), ['28 0 0', '28 0 0']);
+  for (const [zoom, size] of [
+    ['3', 22],
+    ['2', 18],
+  ]) {
+    // Turns the wheel until the map is there.
+    for (let i = 0; i < 20 && (await browser.run(zoomOfBox)) !== zoom; i++) {
+      await browser.mouse('mouseWheel', 640, 360, { deltaX: 0, deltaY: 60, button: 'none', buttons: 0 });
+      await pause(200);
+    }
+    assert.deepEqual(await browser.run(icons), [`${size} 0 0`, `${size} 0 0`]);
+  }
+});
+
+await check('a click on a blip sets the waypoint on it, and the card names it', async () => {
+  await openPage([SHOP, GANG]);
+  await click(740, 360);
+  await waitFor(() => document.getElementById('rest').textContent.endsWith('24/7'));
+});
+
+await check('the panel counts the places by category and hides them, also the next time', async () => {
+  const other = { ...SHOP, id: 'blip:2', x: 500, y: -1200 };
+  await openPage([SHOP, other, GANG]);
+  const rows = () => [...document.querySelectorAll('#categories label')].map((row) => row.textContent);
+  const shown = () => document.querySelectorAll('.rnk-map-marker').length;
+  const isListOpen = () => getComputedStyle(document.getElementById('categories')).display !== 'none';
+  const middleOf = (selector) =>
+    browser.run((one) => {
+      const { left, top, width, height } = document.querySelector(one).getBoundingClientRect();
+      return [left + width / 2, top + height / 2];
+    }, selector);
+  assert.deepEqual(await browser.run(() => document.getElementById('count').textContent), '3');
+  assert.equal(await browser.run(isListOpen), false);
+  await click(...(await middleOf('#fold')));
+  assert.equal(await browser.run(isListOpen), true);
+  assert.deepEqual(await browser.run(rows), ['Gangs1', 'Shops2']);
+  await click(...(await middleOf('#categories label:last-child')));
+  await waitFor(() => document.querySelectorAll('.rnk-map-marker').length === 1);
+
+  // A blip that comes later into a hidden category stays hidden, and one that goes leaves the list.
+  await browser.run((data) => window.postMessage(data), {
+    action: 'markers',
+    set: [{ ...other, id: 'blip:3' }],
+    remove: [GANG.id],
+  });
+  await waitFor(() => document.querySelectorAll('#categories label').length === 1);
+  assert.deepEqual([await browser.run(rows), await browser.run(shown)], [['Shops3'], 0]);
+  await openPage([SHOP, GANG], 1);
+  await browser.run(() => localStorage.clear());
 });
 
 await check('the page of the resource tells client.lua that it listens, and asks again without an answer', async () => {

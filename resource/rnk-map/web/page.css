@@ -34,7 +34,8 @@ body {
 
 #page[hidden],
 #card[hidden],
-#search[hidden] {
+#search[hidden],
+#places[hidden] {
   display: none;
 }
 
@@ -67,8 +68,10 @@ body {
   color: var(--soft-ink);
 }
 
+/* Its list lies over the panel. */
 #search {
   position: absolute;
+  z-index: 1;
   top: 20px;
   left: 20px;
   width: 220px;
@@ -145,6 +148,102 @@ body {
   color: var(--ink);
 }
 
+/* The panel stands under the search field and ends above the card. */
+#places {
+  position: absolute;
+  top: 74px;
+  bottom: 124px;
+  left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+#search[hidden] + #places {
+  top: 20px;
+}
+
+#fold {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  height: 42px;
+  padding: 0 14px 0 11px;
+  pointer-events: auto;
+}
+
+#categories {
+  box-sizing: border-box;
+  width: 222px;
+  min-height: 0;
+  padding: 6px;
+  overflow-y: auto;
+  background: var(--ground);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  pointer-events: auto;
+}
+
+#fold[aria-expanded='false'] + #categories {
+  display: none;
+}
+
+#categories label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 8px;
+  color: var(--soft-ink);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+#categories label:hover {
+  background: var(--edge);
+}
+
+#categories span {
+  flex: 1;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#categories input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #4c93ff;
+}
+
+/* The picture of a blip or of a marker. It is smaller from far, so the pictures of a city do not cover each other. */
+.icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+[data-zoom='3'] .icon {
+  width: 22px;
+  height: 22px;
+}
+
+:is([data-zoom='4'], [data-zoom='5'], [data-zoom='6'], [data-zoom='7']) .icon {
+  width: 28px;
+  height: 28px;
+}
+
+/* The pin of the waypoint stands over the blips. */
+.rnk-map-marker[data-id='waypoint'] {
+  z-index: 1;
+}
+
 #buttons {
   position: absolute;
   top: 20px;
@@ -183,6 +282,7 @@ button:focus-visible {
 }
 
 #search svg,
+#places svg,
 #buttons svg {
   width: 22px;
   height: 22px;

@@ -9,6 +9,8 @@ repository 'https://github.com/Reizenkun/rnk-map'
 
 client_scripts {
     'config.lua',
+    'categories.lua',
+    'blips.lua',
     'client.lua'
 }
 

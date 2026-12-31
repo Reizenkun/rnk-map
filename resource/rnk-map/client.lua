@@ -77,7 +77,7 @@ end
 
 -- Open and close -------------------------------------------------------------
 
--- While the map is open: sends the position when it changes, and looks for a new waypoint.
+-- While the map is open: sends the position when it changes, and looks for a new waypoint and for changes of the blips.
 local function updateLoop(player, mine)
     while isOpen and opening == mine do
         Wait(Config.Interval)
@@ -89,6 +89,10 @@ local function updateLoop(player, mine)
             end
             if GetGameTimer() >= waypointFreeAt then
                 showWaypoint(readWaypoint())
+            end
+            local set, remove = Blips.readNext()
+            if #set > 0 or #remove > 0 then
+                SendNUIMessage({ action = 'markers', set = set, remove = remove })
             end
         end
     end
@@ -111,7 +115,8 @@ local function showPage()
         zoom = Config.Zoom,
         clickSetsWaypoint = Config.ClickSetsWaypoint,
         player = player,
-        waypoint = waypoint or false
+        waypoint = waypoint or false,
+        blips = Blips.readAll()
     })
     CreateThread(function()
         updateLoop(player, mine)
@@ -232,7 +237,7 @@ exports('SetWaypoint', setWaypoint)
 exports('ClearWaypoint', clearWaypoint)
 
 AddEventHandler('onResourceStop', function(name)
-    if name == GetCurrentResourceName() and hasFocus then
-        SetNuiFocus(false, false)
+    if name == GetCurrentResourceName() then
+        close()
     end
 end)

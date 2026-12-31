@@ -26,5 +26,15 @@ Config.Zoom = 4.5
 -- A click on the map sets the waypoint of the game.
 Config.ClickSetsWaypoint = true
 
+-- The map shows the blips of the game: those of all resources. false: none.
+Config.Blips = true
+
+-- The groups that a player can hide. Each line puts the blips with this icon into a group. The default is in categories.lua:
+-- areas, shops, services, vehicles, style, leisure, work, property and other. A name of your own is shown as you write it.
+Config.BlipCategories = {
+    -- [280] = 'work',
+    -- [304] = 'Gangs'
+}
+
 -- Milliseconds between two positions of the player. Only counts while the map is open.
 Config.Interval = 100
