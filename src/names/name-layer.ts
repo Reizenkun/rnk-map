@@ -6,6 +6,9 @@ import { toScreen, type View } from '../view/view.ts';
 import { NAME_STYLES, growthOf, type MapName } from './choice.ts';
 import type { Fade } from './fade.ts';
 
+/** The browser gives a layer with the opacity 0 no place, and its first picture is then soft for good. */
+const FIRST_OPACITY = 0.02;
+
 /** The element of a name, and what it shows now: to set a style again costs time in each frame. */
 interface Layer {
   readonly element: HTMLElement;
@@ -67,7 +70,7 @@ export class NameLayer {
       if (isNew || !isDrag) this.#place(layer, name, view, way, isNew || isAtRest);
       if (layer.opacity === fade.opacity) continue;
       layer.opacity = fade.opacity;
-      layer.element.style.opacity = String(fade.opacity);
+      layer.element.style.opacity = String(Math.max(fade.opacity, FIRST_OPACITY));
     }
   }
 

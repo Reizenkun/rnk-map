@@ -642,6 +642,55 @@ await check('a drag moves the sheet with the names, and not each name', async ()
   near(leftAfter - left, 20, 5);
 });
 
+await check('a name that comes later is as sharp as one of the first picture', async () => {
+  await openMap(START);
+  await browser.run(() => map.ready);
+  const codes = await readData('postals.json');
+  const [, x, y] = codes[Math.floor(codes.length / 2)];
+  // Only the codes: the box of a turned name can hold a part of another name.
+  const lookFrom = async (zoom) => {
+    await openMap({ center: { x, y }, zoom, postals: 'always' });
+    await browser.run(() => map.ready);
+    await waitFor(() => document.querySelector('.rnk-map-name'));
+    await browser.run(() => map.setView(map.getView().center, 6));
+    await pause(1200);
+    const names = await browser.run(() =>
+      [...document.querySelectorAll('.rnk-map-name-postal')].map((name) => {
+        const { left, top, width, height } = name.firstElementChild.getBoundingClientRect();
+        return { key: name.textContent + name.style.transform, box: [left, top, width, height] };
+      }),
+    );
+    return { names, picture: (await browser.picture()).toString('base64') };
+  };
+  const [first, later] = [await lookFrom(6), await lookFrom(5)];
+  const boxes = later.names
+    .filter(({ key }) => first.names.some((name) => name.key === key))
+    .map(({ box }) => box)
+    .filter(([left, top, width, height]) => left > 0 && top > 0 && left + width < 1280 && top + height < 720);
+  assert.ok(boxes.length > 0);
+  const differences = await browser.run(
+    async (pictures, boxes) => {
+      const [a, b] = await Promise.all(
+        pictures.map(async (picture) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${picture}`;
+          await image.decode();
+          const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+          context.drawImage(image, 0, 0);
+          return (box) => context.getImageData(...box).data;
+        }),
+      );
+      return boxes.map((box) => {
+        const other = b(box);
+        return a(box).reduce((most, value, i) => Math.max(most, Math.abs(value - other[i])), 0);
+      });
+    },
+    [first.picture, later.picture],
+    boxes,
+  );
+  assert.ok(Math.max(...differences) < 13, `differences of the letters: ${differences}`);
+});
+
 await check('the postal codes stand on the map only near, and only when they are asked for', async () => {
   await openMap(START);
   const [[, x, y]] = await readData('postals.json');
