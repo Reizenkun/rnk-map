@@ -153,11 +153,13 @@ test('markers and codes of other resources hold with the map closed, and two res
     Game.caller = 'jobs' Game.exports.SetMarker('a', { x = 1, y = 2, label = 'Job', sprite = 60, category = 'Jobs' })
     Game.exports.SetPostal('0101', 5, 6)
     Game.caller = 'shops' Game.exports.SetMarker('a', { x = 3, y = 4, color = '#fff' })
+    Game.exports.SetMarker('b', { x = 5, y = 6, radius = 50 })
     Game.exports.SetPostal('0101', 7, 8) Game.exports.RemovePostal(1000)
     Game.exports.Open()`);
   assert.equal(
     run("return list(Game.last('open').markers)"),
-    'marker:jobs:a 60 1.0,2.0 nil Jobs Job; marker:shops:a nil 3.0,4.0 #fff other nil',
+    'marker:jobs:a 60 1.0,2.0 nil Jobs Job; marker:shops:a nil 3.0,4.0 #fff other nil; ' +
+      'marker:shops:b nil 5.0,6.0 nil areas nil',
   );
   const codes = `
     local texts = {}
@@ -167,7 +169,10 @@ test('markers and codes of other resources hold with the map closed, and two res
 
   // The end of a resource takes only its own things away, and the code goes back to the change before.
   run("Game.fire('onResourceStop', 'shops')");
-  assert.equal(run("return table.concat(Game.last('markers').remove, ' ')"), 'marker:shops:a');
+  assert.equal(
+    run("local gone = Game.last('markers').remove table.sort(gone) return table.concat(gone, ' ')"),
+    'marker:shops:a marker:shops:b',
+  );
   assert.equal(run(`local codes = Game.last('postals').postals ${codes}`), '1000 nil nil true; 0101 5.0 false nil');
   run("Game.caller = 'jobs' Game.exports.RemoveMarker('a')");
   assert.equal(run("return Game.last('markers').remove[1]"), 'marker:jobs:a');

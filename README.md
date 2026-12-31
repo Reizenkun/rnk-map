@@ -121,7 +121,7 @@ end)
 | `sprite`   | The number of a [blip icon](https://docs.fivem.net/docs/game-references/blips/).                                                                    |
 | `color`    | The number of a [blip colour](https://docs.fivem.net/docs/game-references/blips/#blip-colors), or a colour as in CSS.                               |
 | `icon`     | The address of your own picture in place of `sprite`: `https://cfx-nui-my-resource/web/icon.png`. The file must be in the `files` of your resource. |
-| `category` | The group: one of the names above, or your own. Without it, that of the icon, or `other`.                                                           |
+| `category` | The group: one of the names above, or your own. Without it, that of the icon, or `areas` for a circle.                                              |
 | `radius`   | Metres. A circle on the ground.                                                                                                                     |
 
 Without `sprite`, `icon` and `radius` the marker is a pin. `SetMarker` with the same name changes the marker, and `RemoveMarker('bakery')` removes it. Two resources can use the same name. The markers of a resource go when it stops.

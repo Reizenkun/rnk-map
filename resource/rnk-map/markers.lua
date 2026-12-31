@@ -3,6 +3,9 @@
 
 Markers = {}
 
+-- The game gives this icon to its own circles.
+local CIRCLE_SPRITE = 9
+
 -- By the name of the marker in the page: { owner = ..., id = ..., marker = ... }
 local markers = {}
 -- Every change of a code in the order of the calls: { owner = ..., code = ..., x = ..., y = ... }. Without x the code is gone.
@@ -85,7 +88,7 @@ exports('SetMarker', function(id, marker)
             icon = marker.icon,
             sprite = marker.sprite,
             color = marker.color,
-            category = marker.category or CategoryOf(marker.sprite),
+            category = marker.category or CategoryOf(marker.sprite or marker.radius and CIRCLE_SPRITE),
             radius = marker.radius
         }
     }
