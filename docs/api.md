@@ -65,6 +65,8 @@ With a `radius` and an `icon` the marker has both. The circle does not feel the 
 
 Give the same element as `icon` each time when a marker only moves. A new element makes the marker anew.
 
+The box of the map has the zoom as a whole number, rounded down, in `data-zoom`. So your CSS can make the icons smaller when the map is far: `.rnk-map-box[data-zoom='2'] .my-icon { width: 18px; }`. The layer for Leaflet does not have it.
+
 `heading` is in degrees as `GetEntityHeading` gives it: 0 is north, 90 is west. Without it the player is a dot. Give `z` too: it tells a bridge from the road below when a route starts.
 
 ## Routes

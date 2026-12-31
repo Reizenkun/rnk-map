@@ -326,5 +326,8 @@ export class RnkMapView implements MapView {
     this.#drawing.place(view);
     this.#markers.place(view);
     this.#markers.placePlayer(view, this.#player.pose);
+    // For the styles of the page. The browser reads them again only when the whole number changes.
+    const zoom = String(Math.floor(this.#camera.look.zoom));
+    if (this.#box.dataset.zoom !== zoom) this.#box.dataset.zoom = zoom;
   }
 }
