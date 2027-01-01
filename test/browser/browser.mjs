@@ -3,7 +3,8 @@
  * RNK_MAP_CHROMIUM=<path to chrome.exe> (build 1002927 of the Chromium snapshots is version 103.0.5060).
  */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -130,7 +131,8 @@ export async function openBrowser({ width = 1280, height = 720, scale = 1, args 
       socket.close();
       await Promise.race([ended, pause(3000)]);
       browser.kill();
-      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      // Windows holds the folder for a moment. `rmSync` does not try again then.
+      await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     },
   };
 }
