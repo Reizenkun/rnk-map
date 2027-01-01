@@ -17,7 +17,7 @@ test('the line loses the waves of the road nodes and keeps its ends and its corn
   const x = [...Array.from({ length: 41 }, (_, i) => i * 10), 400, 400];
   const y = [...Array.from({ length: 41 }, (_, i) => (i % 8 < 4 ? 2 : -2)), 200, 400];
   const at = x.map((_, i) => (i <= 40 ? i * 10 : 400 + y[i]));
-  const line = lineOf({ x, y, at, length: 800 });
+  const line = lineOf({ arcs: [0], arcAt: [0], x, y, at, length: 800 }, [12]);
 
   assert.deepEqual([line.x[0], line.y[0], line.x.at(-1), line.y.at(-1), line.at.at(-1)], [0, 2, 400, 400, 800]);
   assert.ok(line.x.length < x.length / 2, `${line.x.length} points`);
@@ -28,6 +28,19 @@ test('the line loses the waves of the road nodes and keeps its ends and its corn
   assert.ok(middle.every((point) => Math.abs(point.y) < 1));
   // No point is far from the corner's two streets.
   assert.ok(line.x.every((value, i) => Math.abs(line.y[i]) < 5 || Math.abs(value - 400) < 5));
+});
+
+test('the line leaves the route only as far as its road has room', () => {
+  // A road of two edges with waves of 4 m to both sides. The first edge is 8 m wide, the second one 20 m.
+  const x = Array.from({ length: 81 }, (_, i) => i * 10);
+  const y = x.map((_, i) => 4 * Math.sin((i * Math.PI) / 4));
+  const line = lineOf({ arcs: [0, 3], arcAt: [0, 400], x, y, at: x, length: 800 }, [8, 20]);
+
+  const offAt = (i: number): number => Math.abs(line.y[i] - 4 * Math.sin((line.x[i] * Math.PI) / 40));
+  const most = (from: number, to: number): number =>
+    Math.max(...line.x.map((value, i) => (value >= from && value < to ? offAt(i) : 0)));
+  assert.ok(most(0, 400) < 0.9, `${most(0, 400)} m on the narrow road`);
+  assert.ok(most(400, 801) > 2 && most(400, 801) < 2.6, `${most(400, 801)} m on the wide road`);
 });
 
 test('the guide knows the metres driven, also where a route passes one place twice', () => {

@@ -9,8 +9,12 @@ import type { RoadRoute } from './road-graph.ts';
 const STEP_M = 5;
 /** The surroundings of a point reach this far on each side, in metres. The waves are 60 to 100 m long. */
 const REACH_M = 90;
-/** The line never leaves the route by more than this: it stays on its road, and a corner stays a corner. */
+/** The line never leaves the route by more than this: a corner stays a corner. */
 const MOST_OFF_M = 2.5;
+/** The line keeps this far from the edge of the road: half of its own width on a near map. */
+const ROOM_M = 3.2;
+/** On a road that is too narrow for that, the line leaves the route by this much at most. */
+const LEAST_OFF_M = 0.5;
 /** A point goes when the line without it moves by less than this: under one pixel near the closest zoom. */
 const THIN_M = 0.5;
 
@@ -79,13 +83,18 @@ function shapingPlacesOf(x: readonly number[], y: readonly number[]): number[] {
   return [...kept].sort((a, b) => a - b);
 }
 
-export function lineOf(route: Pick<RoadRoute, 'x' | 'y' | 'at' | 'length'>): Line {
+/** `widths` are those of the edges in the road file. */
+export function lineOf(route: Omit<RoadRoute, 'seconds'>, widths: ArrayLike<number>): Line {
   const steps = Math.max(1, Math.round(route.length / STEP_M));
   const [evenX, evenY] = [resample(route.x, route.at, steps), resample(route.y, route.at, steps)];
   const [x, y] = [calm(evenX), calm(evenY)];
+  let arc = 0;
   for (let i = 0; i <= steps; i += 1) {
+    while (route.arcAt[arc + 1] <= (route.length * i) / steps) arc += 1;
+    const room = widths[route.arcs[arc] >> 1] / 2 - ROOM_M;
+    const most = Math.min(MOST_OFF_M, Math.max(LEAST_OFF_M, room));
     const [dx, dy] = [x[i] - evenX[i], y[i] - evenY[i]];
-    const share = Math.min(1, MOST_OFF_M / Math.max(1e-9, Math.hypot(dx, dy)));
+    const share = Math.min(1, most / Math.max(1e-9, Math.hypot(dx, dy)));
     x[i] = evenX[i] + dx * share;
     y[i] = evenY[i] + dy * share;
   }

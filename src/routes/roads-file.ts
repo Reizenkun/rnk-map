@@ -25,6 +25,8 @@ export interface RoadFile {
   readonly flags: Uint8Array;
   /** The lanes from the first node to the second in the high four bits, the lanes back in the low four. 0 closes the direction. */
   readonly lanes: Uint8Array;
+  /** The width of the road in metres. Where each direction has an edge of its own, that of its own side. */
+  readonly width: Uint8Array;
   /** 0 for no name, or the index in `names` plus 1. */
   readonly street: Uint16Array;
   /** The shape of edge `e` is the points `shape[e]` to `shape[e + 1] - 1`, both nodes included. */
@@ -102,7 +104,8 @@ export function readRoads(file: ArrayBuffer): RoadFile {
   }
 
   const [first, second, shape] = [new Int32Array(edges), new Int32Array(edges), new Int32Array(edges + 1)];
-  const [flags, lanes, street] = [new Uint8Array(edges), new Uint8Array(edges), new Uint16Array(edges)];
+  const [flags, lanes, width] = [new Uint8Array(edges), new Uint8Array(edges), new Uint8Array(edges)];
+  const street = new Uint16Array(edges);
   const pointX: number[] = [];
   const pointY: number[] = [];
   let start = 0;
@@ -114,8 +117,7 @@ export function readRoads(file: ArrayBuffer): RoadFile {
     second[edge] = end;
     flags[edge] = reader.byte();
     lanes[edge] = reader.byte();
-    // The width of the road, which nothing here needs.
-    reader.byte();
+    width[edge] = reader.byte();
     street[edge] = reader.unsigned();
     pointX.push(nodeX[start]);
     pointY.push(nodeY[start]);
@@ -139,6 +141,7 @@ export function readRoads(file: ArrayBuffer): RoadFile {
     second,
     flags,
     lanes,
+    width,
     street,
     shape,
     pointX: Float32Array.from(pointX),
