@@ -2117,8 +2117,8 @@ for (const theme of ['dark', 'light']) {
         },
         { dataUrl: '/island/', cayoPerico },
       );
-      assert.deepEqual(corner.slice(0, 2), cayoPerico ? [6200, -6600] : [4500, -4000]);
-      assert.deepEqual(first.slice(0, 2), cayoPerico ? [1100, 900] : [250, 2200]);
+      assert.deepEqual(corner.slice(0, 2), cayoPerico ? [6600, -6600] : [4500, -4000]);
+      assert.deepEqual(first.slice(0, 2), cayoPerico ? [1300, 900] : [250, 2200]);
       near(720 / first[2], cayoPerico ? 15_000 : 12_400, 1);
     }
   });

@@ -3,8 +3,11 @@
  * part of the drawing is on one of the two. A map without the option `cayoPerico` leaves the island out while it reads a file.
  */
 
-/** The box around the island and the shallow sea at its coast, in metres. The main land is outside of it. */
-export const CAYO_PERICO = { west: 3200, east: 6200, south: -6600, north: -3700 };
+/**
+ * The box around the island and the shallow sea at its coast, in metres. The main land is outside of it. In the east there is
+ * room for the name of the island, so that a narrow map does not cut it off in its first view.
+ */
+export const CAYO_PERICO = { west: 3200, east: 6600, south: -6600, north: -3700 };
 
 export function isOnCayoPerico(x: number, y: number): boolean {
   return x > CAYO_PERICO.west && x < CAYO_PERICO.east && y > CAYO_PERICO.south && y < CAYO_PERICO.north;

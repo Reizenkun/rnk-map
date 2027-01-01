@@ -173,10 +173,10 @@ test('the first view, the smallest zoom and the limits hold the island only when
     [x - 500 / scaleX, x + 500 / scaleX, y - 500 / scaleY, y + 500 / scaleY].map(Math.round);
 
   assert.deepEqual(edges(alone), [-5950, 6450, -4000, 8400]);
-  assert.deepEqual(edges(both), [-6400, 8600, -6600, 8400]);
+  assert.deepEqual(edges(both), [-6200, 8800, -6600, 8400]);
   for (const camera of [alone, both]) camera.show({ x: 9000, y: -9000, zoom: -9 });
   assert.deepEqual([alone.look.x, alone.look.y, Math.round(1000 / scaleAt(alone.look.zoom))], [4500, -4000, 12400]);
-  assert.deepEqual([both.look.x, both.look.y, Math.round(1000 / scaleAt(both.look.zoom))], [6200, -6600, 15000]);
+  assert.deepEqual([both.look.x, both.look.y, Math.round(1000 / scaleAt(both.look.zoom))], [6600, -6600, 15000]);
 });
 
 test('the box holds the island and nothing of the main land', () => {
