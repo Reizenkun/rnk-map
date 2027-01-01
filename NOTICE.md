@@ -23,7 +23,7 @@ The file `postals.json` is a part of this repository and of each release. It hol
 
 ## The icons of the page
 
-The icons on the buttons, in the list and on the card of the route are from [Material Symbols](https://github.com/google/material-design-icons) by Google. They have the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and stand in `index.html` of the resource. The icons of the blips are not in this repository and not in a release: the page takes them from the game of the player.
+The icons on the buttons, in the list and on the card of the route are from [Material Symbols](https://github.com/google/material-design-icons) by Google. They have the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and stand in `index.html` of the resource. The icons of the blips are not in this repository and not in a release: the page takes them from the game of the player. You see them only in the pictures of `README.md`, which show the page as it looks in the game.
 
 ## Other software
 

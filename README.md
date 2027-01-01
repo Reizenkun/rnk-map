@@ -18,7 +18,7 @@ A vector map of the world of GTA V for FiveM. It is sharp at every zoom, finds r
 - **Light and dark**, every colour is a CSS variable. Names in English and Russian, and one file adds a language.
 - One download of 2.4 MB. Nothing is drawn while the map stands still.
 
-![The map of the resource with a route](images/route.jpg)
+![The map of the resource with the blips of a server, the list of places and a route](images/route.jpg)
 
 ## Install
 
@@ -59,6 +59,8 @@ The map shows the blips of all your resources that the main map of the game show
 The icons come from the game itself. A blip whose icon is no picture there is a dot.
 
 ### The list of places
+
+![The list with an open group, and the map at the second police station](images/list.jpg)
 
 The button beside the search field opens a list of all blips, markers and zones, also when there are hundreds of them. It has [groups](#groups) that open, and in a group one row for each type: the places with the same name, icon and colour.
 
@@ -136,6 +138,8 @@ end)
 Without `sprite` and `icon` the marker is a pin. `SetMarker` with the same name changes the marker, and `RemoveMarker('bakery')` removes it. Two resources can use the same name. The markers of a resource go when it stops.
 
 ### Zones of your own
+
+![Three zones of gangs, and the name of the one under the cursor](images/zones.jpg)
 
 `SetZone` puts a coloured zone on the ground of this map: a circle, a box or any other shape.
 
