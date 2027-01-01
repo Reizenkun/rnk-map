@@ -742,11 +742,14 @@ button:focus-visible {
 
 /* The pictures ------------------------------------------------------------------------------------------------------------- */
 
-/* The picture of a blip or of a marker. From far it is smaller, so the pictures of a city do not cover each other. */
+/*
+ * The picture of a blip or of a marker. From far it is smaller, so the pictures of a city do not cover each other. On the map
+ * a blip has the scale that its script gave it: with 1 it is nearly as large as in the game.
+ */
 .icon {
   display: block;
-  width: var(--picture);
-  height: var(--picture);
+  width: calc(var(--picture) * var(--blip-scale, 1));
+  height: calc(var(--picture) * var(--blip-scale, 1));
   object-fit: contain;
   -webkit-user-drag: none;
 }
@@ -802,6 +805,13 @@ button:focus-visible {
   z-index: 2;
 }
 
+/* A small picture is as easy to hit as others. */
+.rnk-map-marker-body::before {
+  position: absolute;
+  inset: calc((100% - 20px) / 2);
+  content: '';
+}
+
 /* A name has a plain ground, and no line around it. */
 .rnk-map-hover,
 .rnk-map-marker .rnk-map-label {
@@ -816,28 +826,29 @@ button:focus-visible {
   box-shadow: var(--shadow-name);
 }
 
-/* The ground of the name of a place reaches under its picture, which stays as it is. */
+/* The ground of the name of a place reaches under its picture, which stays as it is. 100% is the width of the picture. */
 .rnk-map-marker .rnk-map-label {
-  top: -4px;
-  bottom: -4px;
+  top: 50%;
   left: -4px;
   z-index: -1;
   display: flex;
   align-items: center;
-  padding: 0 12px 0 calc(var(--picture) + 10px);
-  transform: none;
+  height: max(100% + 8px, 26px);
+  padding: 0 12px 0 calc(100% + 10px);
+  transform: translateY(-50%);
 }
 
+/* The foot of the pin is on the place, so its middle is higher. */
 .rnk-map-pin + .rnk-map-label {
-  --picture: 28px;
-  bottom: 32px;
+  top: 19px;
+  height: 46px;
 }
 
 /* Near the right edge of the map the name stands on the left of the picture. */
 .rnk-map-label[data-left] {
   right: -4px;
   left: auto;
-  padding: 0 calc(var(--picture) + 10px) 0 12px;
+  padding: 0 calc(100% + 10px) 0 12px;
 }
 
 /* Under the cursor the other places beside the picture stay in reach. */

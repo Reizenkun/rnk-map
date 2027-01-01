@@ -5,7 +5,7 @@
 --
 -- Nothing changes for the resource: each native does the same as before, also when rnk-map does not run.
 
--- { name = ..., category = ..., radius = ..., size = { width, height }, heading = ... } by the handle of the blip
+-- { name = ..., category = ..., scale = ..., radius = ..., size = { width, height }, heading = ... } by the handle of the blip
 local notes = {}
 local isMapOpen = false
 -- The name that the script writes now: { key = ..., parts = { ... } }
@@ -83,10 +83,15 @@ for _, name in ipairs({ 'SetBlipRotation', 'SetBlipSquaredRotation' }) do
     end)
 end
 
--- The scale of a circle is its radius.
+-- The scale of a circle is its radius, and that of a rectangle is the length of each side.
 wrap('SetBlipScale', function(_, blip, scale)
-    if notes[blip] and notes[blip].radius then
+    local known = notes[blip] or {}
+    if known.radius then
         note(blip, 'radius', scale)
+    elseif known.size then
+        note(blip, 'size', { scale, scale })
+    else
+        note(blip, 'scale', scale)
     end
 end)
 
