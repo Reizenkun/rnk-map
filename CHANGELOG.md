@@ -1,6 +1,6 @@
 # Changes
 
-## 1.3.0
+## 1.2.1
 
 - Cayo Perico: `Config.CayoPerico = true` in `config.lua` puts the island on the map of the resource, with its beaches, woods, buildings, roads and names. Routes work on it. Without this line the map is as before.
 - Library: the option `cayoPerico` of `createMap` and of the layer for Leaflet does the same.

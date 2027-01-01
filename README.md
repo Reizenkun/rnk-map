@@ -398,6 +398,8 @@ What the routes do not know:
 
 ## Cayo Perico
 
+![Cayo Perico with a route from the airstrip to the compound](images/cayo-perico.jpg)
+
 The map can show the island at its place in the sea, with its roads and its names. Many servers do not load it, so the map leaves it out until you ask for it:
 
 - **The map of the resource:** `Config.CayoPerico = true` in `config.lua`.

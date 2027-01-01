@@ -4,7 +4,7 @@ game 'gta5'
 name 'rnk-map'
 description 'A vector map with routes, for players and for other resources'
 author 'Reizen'
-version '1.2.0'
+version '1.2.1'
 repository 'https://github.com/Reizenkun/rnk-map'
 
 client_scripts {
