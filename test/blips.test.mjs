@@ -54,7 +54,7 @@ const NATIVES = `
   function AddBlipForCoord(x, y) return add(1, 4, x, y) end
   function AddBlipForEntity() return add(1, 2, 0.0, 0.0) end
   function AddBlipForRadius(x, y) return add(9, 7, 0.0, 0.0) end
-  function AddBlipForArea(x, y) return add(5, 11, 1.0, 2.0) end
+  function AddBlipForArea(x, y) return add(1, 11, 1.0, 2.0) end
   function SetBlipRotation() end
   function SetBlipSquaredRotation() end
   function RemoveBlip(blip) Game.blips[blip] = nil return nil, 'removed', nil end

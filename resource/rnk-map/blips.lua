@@ -7,6 +7,8 @@ local LAST_SPRITE = 965
 -- One tick reads the blips of this many sprites, so a full pass takes about a second.
 local SPRITES_IN_A_TICK = 100
 local WAYPOINT_SPRITE = 8
+-- The game gives a rectangle the sprite of a dot. This one of the game is for rectangles, and it stands in the group of zones.
+local AREA_SPRITE = 5
 -- Numbers of GetBlipInfoIdType. The other ones are blips on a vehicle, a person, an object or a pickup, and those move.
 local TYPE_COORDS, TYPE_RADIUS, TYPE_AREA = 4, 7, 11
 -- The values of SetBlipDisplay that show a blip on the main map
@@ -83,7 +85,7 @@ local function read(blip, sprite)
         scale = not isZone and notes[blip] and notes[blip].scale or nil,
         -- The native can give a colour of its own as a negative number. The opacity of a zone stands in the zone.
         color = (isZone and isOwnColour(colour) and colour | 0xFF or colour) & 0xFFFFFFFF,
-        category = categoryOf(blip, sprite),
+        category = categoryOf(blip, kind == TYPE_AREA and AREA_SPRITE or sprite),
         zone = zone,
         moves = kind ~= TYPE_COORDS and not isZone
     }
