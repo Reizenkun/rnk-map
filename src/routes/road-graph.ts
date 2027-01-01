@@ -5,6 +5,7 @@
  * rest of the way is estimated as a straight line at top speed, which is never too much.
  */
 import type { Player, Point } from '../api.ts';
+import { isOnCayoPerico, type PlaceTest } from '../data/cayo-perico.ts';
 import type { NameText } from '../data/name-files.ts';
 import { MinHeap } from './heap.ts';
 import { RoadGrid, radiansOf, type RoadSpot } from './road-grid.ts';
@@ -51,8 +52,9 @@ export class RoadGraph {
   #run = 0;
   #open = new MinHeap();
 
-  constructor(file: ArrayBuffer) {
-    this.net = new RoadNet(file);
+  /** The graph holds the roads that `isWanted`. */
+  constructor(file: ArrayBuffer, isWanted?: PlaceTest) {
+    this.net = new RoadNet(file, isWanted);
     this.#grid = new RoadGrid(this.net);
     this.#reached = new Int32Array(this.net.arcs);
     this.#closed = new Int32Array(this.net.arcs);
@@ -74,6 +76,8 @@ export class RoadGraph {
 
   /** The fastest route, or `null` when no open way leads there. `heading` is that of a player who drives at the start. */
   route(from: RoadSpot, to: RoadSpot, heading?: number): RoadRoute | null {
+    // No road crosses the sea. A search would drive on every road of one land before it knows that.
+    if (isOnCayoPerico(from.x, from.y) !== isOnCayoPerico(to.x, to.y)) return null;
     this.#run += 1;
     this.#open = new MinHeap();
     const [start, target] = [this.#placeOf(from), this.#placeOf(to)];

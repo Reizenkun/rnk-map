@@ -59,7 +59,7 @@ export class RnkMapView implements MapView {
   readonly #zones = new Zones();
   readonly #gestures: Gestures;
   readonly #resizes: ResizeObserver;
-  readonly #camera = new Camera();
+  readonly #camera: Camera;
   readonly #motion: Motion;
   readonly #player = new PlayerGlide();
   readonly #clicks = new Handlers<Point>();
@@ -82,7 +82,7 @@ export class RnkMapView implements MapView {
     element.classList.add('rnk-map');
     element.dataset.rnkTheme = options.theme ?? 'dark';
     this.#box = layerIn(element, 'rnk-map-box');
-    this.#files = filesOf(options.dataUrl);
+    this.#files = filesOf(options.dataUrl, options.cayoPerico);
     this.#language = new LanguageChoice(this.#files, options.language ?? 'en', (language) =>
       this.#drawing.setLanguage(language),
     );
@@ -110,6 +110,7 @@ export class RnkMapView implements MapView {
     });
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     this.#markers = new Markers(markers, () => reducedMotion.matches);
+    this.#camera = new Camera(options.cayoPerico);
     this.#motion = new Motion(this.#camera, () => reducedMotion.matches || !this.#drawing.isOpen);
     this.#gestures = this.#createGestures();
 

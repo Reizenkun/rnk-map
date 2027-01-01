@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { ON_MAIN_LAND, isOnCayoPerico } from '../src/data/cayo-perico.ts';
 import { MinHeap } from '../src/routes/heap.ts';
 import { RoadGraph, type RoadRoute } from '../src/routes/road-graph.ts';
 import { AVOIDED, OUTSIDE, readRoads } from '../src/routes/roads-file.ts';
@@ -230,21 +231,26 @@ test('the heap gives the smallest key first', () => {
 
 const REAL_FILE = new URL('../data/roads.bin', import.meta.url);
 
-test('300 routes over the real roads keep the lanes and have no gap', { skip: !existsSync(REAL_FILE) }, () => {
-  const graph = new RoadGraph(new Uint8Array(readFileSync(REAL_FILE)).buffer);
-  const { nodes, nodeX, nodeY } = graph.net.file;
-  let seed = 7;
-  const spot = () => {
-    seed = (seed * 16807) % 2147483647;
-    return graph.nearest({ x: nodeX[seed % nodes], y: nodeY[seed % nodes] }, 300)!;
-  };
-  let found = 0;
-  for (let i = 0; i < 300; i += 1) {
-    const route = graph.route(spot(), spot());
-    if (route === null) continue;
-    found += 1;
-    assert.ok(route.arcs.every((arc) => graph.net.isOpen(arc)));
-    assert.ok(route.arcs.every((arc, k) => k === 0 || graph.net.tailOf(arc) === graph.net.headOf(route.arcs[k - 1])));
-  }
-  assert.ok(found > 290, `${found} of 300 found`);
-});
+for (const [land, isWanted] of Object.entries({ 'the main land': ON_MAIN_LAND, 'Cayo Perico': isOnCayoPerico })) {
+  test(`300 routes over the real roads of ${land} keep the lanes and have no gap`, (t) => {
+    if (!existsSync(REAL_FILE)) return t.skip('there are no map files');
+    const graph = new RoadGraph(new Uint8Array(readFileSync(REAL_FILE)).buffer, isWanted);
+    const { edges, first, nodeX, nodeY } = graph.net.file;
+    if (edges === 0) return t.skip('the map files are older than the island');
+    let seed = 7;
+    const spot = () => {
+      seed = (seed * 16807) % 2147483647;
+      const node = first[seed % edges];
+      return graph.nearest({ x: nodeX[node], y: nodeY[node] }, 300)!;
+    };
+    let found = 0;
+    for (let i = 0; i < 300; i += 1) {
+      const route = graph.route(spot(), spot());
+      if (route === null) continue;
+      found += 1;
+      assert.ok(route.arcs.every((arc) => graph.net.isOpen(arc)));
+      assert.ok(route.arcs.every((arc, k) => k === 0 || graph.net.tailOf(arc) === graph.net.headOf(route.arcs[k - 1])));
+    }
+    assert.ok(found > 290, `${found} of 300 found`);
+  });
+}

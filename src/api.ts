@@ -16,7 +16,7 @@ export type PostalMode = 'off' | 'hover' | 'always';
 export interface MapOptions {
   /** The folder that holds `ground.bin`, `labels.json`, `postals.json` and `roads.bin`. Default: the folder `data` beside the library. */
   dataUrl?: string;
-  /** The first view. Default: the whole island. */
+  /** The first view. Default: the whole world. */
   center?: Point;
   zoom?: number;
   /** Default: `dark`. */
@@ -25,6 +25,8 @@ export interface MapOptions {
   language?: string;
   /** The postal codes. Default: `off`. */
   postals?: PostalMode;
+  /** Shows the island Cayo Perico: its ground, its names and its roads. Without it there is open sea. Default: `false`. */
+  cayoPerico?: boolean;
 }
 
 export interface Marker extends Point {

@@ -2057,6 +2057,130 @@ await check(
   [/the answer is 503/],
 );
 
+// Cayo Perico -------------------------------------------------------------------------------------------------------------
+
+// The second island of the test files lies there. At zoom 3 a pixel is 6.074 metres.
+const FAR_LOOK = { center: { x: 2500, y: -3500 }, zoom: 3 };
+/** Whether the far island has another colour than the sea beside it. `left` is the middle of the map on the page. */
+async function isFarIslandShown(left, { x: middleX, y: middleY }) {
+  const pixel = (x, y) => [Math.round(left + (x - middleX) / 6.074), Math.round(360 - (y - middleY) / 6.074)];
+  const [ground, sea] = await coloursAt([pixel(5000, -5050), pixel(4200, -4700)]);
+  return String(ground) !== String(sea);
+}
+const islandNames = () =>
+  [...document.querySelectorAll('.rnk-map-name')]
+    .map(({ textContent }) => textContent)
+    .filter((name) => name.includes('Island'))
+    .sort();
+
+for (const theme of ['dark', 'light']) {
+  await check(`Cayo Perico is on the map only with its option: ground, name, roads and limits, ${theme}`, async () => {
+    for (const cayoPerico of [false, true]) {
+      await openMap({ dataUrl: '/island/', ...FAR_LOOK, theme, cayoPerico });
+      await browser.run(() => map.ready);
+      await pause(FADED_MS);
+      assert.equal(await isFarIslandShown(640, FAR_LOOK.center), cayoPerico);
+      const names = cayoPerico ? ['Far Island', 'Island City'] : ['Island City'];
+      assert.deepEqual(await browser.run(islandNames), names);
+      const routes = await browser.run(async () => {
+        const [west, east] = [
+          { x: 4800, y: -5600 },
+          { x: 5200, y: -5600 },
+        ];
+        const [city, harbour] = [
+          { x: -500, y: -1500 },
+          { x: 500, y: -1500 },
+        ];
+        const found = [];
+        for (const way of [
+          [west, east],
+          [city, harbour],
+          [city, west],
+          [east, harbour],
+        ])
+          found.push((await map.findRoute(...way))?.distance ?? null);
+        return found.map((metres) => metres && Math.round(metres));
+      });
+      assert.deepEqual(routes, [cayoPerico ? 400 : null, 1000, null, null]);
+      writeFileSync(join(pictures, `far-island-${theme}-${cayoPerico ? 'on' : 'off'}.png`), await browser.picture());
+
+      const [corner, first] = await browser.run(
+        (options) => {
+          map.destroy();
+          const viewWith = (look) => {
+            const other = createMap(document.getElementById('map'), { ...options, ...look });
+            const { center, zoom } = other.getView();
+            other.destroy();
+            return [center.x, center.y, 2 ** zoom * 0.02058];
+          };
+          return [viewWith({ center: { x: 9000, y: -9000 }, zoom: 9 }), viewWith({})];
+        },
+        { dataUrl: '/island/', cayoPerico },
+      );
+      assert.deepEqual(corner.slice(0, 2), cayoPerico ? [6200, -6600] : [4500, -4000]);
+      assert.deepEqual(first.slice(0, 2), cayoPerico ? [1100, 900] : [250, 2200]);
+      near(720 / first[2], cayoPerico ? 15_000 : 12_400, 1);
+    }
+  });
+}
+
+await check('a map with Cayo Perico and one without it stand on one page, whichever comes first', async () => {
+  const look = { dataUrl: '/island/', center: { x: 4500, y: -4000 }, zoom: 3 };
+  for (const isFirst of [true, false]) {
+    await openMap(look);
+    const routes = await browser.run(
+      async (options, first) => {
+        map.destroy();
+        document.body.innerHTML = `
+          <div id="left" style="position:absolute;inset:0 640px 0 0"></div>
+          <div id="right" style="position:absolute;inset:0 0 0 640px"></div>`;
+        const mapIn = (id, cayoPerico) => createMap(document.getElementById(id), { ...options, cayoPerico });
+        const maps = [mapIn('left', first), mapIn('right', !first)];
+        await Promise.all(maps.map((one) => one.ready));
+        const ways = maps.map((one) => one.findRoute({ x: 4800, y: -5600 }, { x: 5200, y: -5600 }));
+        return (await Promise.all(ways)).map((route) => route !== null);
+      },
+      look,
+      isFirst,
+    );
+    await pause(FADED_MS);
+    assert.deepEqual(routes, [isFirst, !isFirst]);
+    const shown = [await isFarIslandShown(320, look.center), await isFarIslandShown(960, look.center)];
+    assert.deepEqual(shown, [isFirst, !isFirst]);
+  }
+});
+
+await check('the layer for Leaflet shows Cayo Perico only with its option', async () => {
+  await openLeafletPage();
+  for (const cayoPerico of [false, true]) {
+    const [hasName, metres] = await browser.run(async (isShown) => {
+      const leaflet = openLeaflet({}).setView([-5000, 4600], -3, { animate: false });
+      const layer = createLayer({ dataUrl: '/island/', cayoPerico: isShown }).addTo(leaflet);
+      await layer.ready;
+      await pause(300);
+      const route = await layer.findRoute({ x: 4800, y: -5600 }, { x: 5200, y: -5600 });
+      const found = [nameOf(leaflet, 'Far Island') !== undefined, route && Math.round(route.distance)];
+      window.last = leaflet;
+      return found;
+    }, cayoPerico);
+    assert.deepEqual([hasName, metres], [cayoPerico, cayoPerico ? 400 : null]);
+    const [ground, sea] = await browser.run(() => {
+      const corner = last.getContainer().getBoundingClientRect();
+      const at = (x, y) => {
+        const point = last.latLngToContainerPoint([y, x]);
+        return [Math.round(corner.left + point.x), Math.round(corner.top + point.y)];
+      };
+      return [at(5000, -4800), at(4200, -4700)];
+    });
+    const colours = await coloursAt([ground, sea]);
+    assert.equal(String(colours[0]) !== String(colours[1]), cayoPerico, `${colours[0]} and ${colours[1]}`);
+    await browser.run(() => {
+      last.getContainer().remove();
+      last.remove();
+    });
+  }
+});
+
 const error = () => document.querySelector('.rnk-map-error')?.textContent ?? '';
 const failed = () => browser.run(() => map.ready.then(() => 'ready').catch(({ message }) => message));
 

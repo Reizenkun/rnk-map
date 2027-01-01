@@ -1,4 +1,5 @@
 /** Reads `roads.bin`, the road graph of the world. The file is described in docs/data-files.md. */
+import { EVERYWHERE, type PlaceTest } from '../data/cayo-perico.ts';
 
 /** The letters `GTAR`. */
 const MAGIC = 0x47544152;
@@ -75,7 +76,8 @@ class NumberReader {
   }
 }
 
-export function readRoads(file: ArrayBuffer): RoadFile {
+/** The edges whose first node `isWanted`. The nodes of the others stay in the lists, and no road leads to them. */
+export function readRoads(file: ArrayBuffer, isWanted: PlaceTest = EVERYWHERE): RoadFile {
   const header = new DataView(file);
   if (file.byteLength < HEADER_BYTES || header.getUint32(0) !== MAGIC) throw new Error('this is not a road file');
   const version = header.getUint32(4, true);
@@ -106,7 +108,9 @@ export function readRoads(file: ArrayBuffer): RoadFile {
   const pointX: number[] = [];
   const pointY: number[] = [];
   let start = 0;
-  for (let edge = 0; edge < edges; edge += 1) {
+  // An edge that is not wanted leaves its place in the lists to the next one.
+  let edge = 0;
+  for (let unread = edges; unread > 0; unread -= 1) {
     start += reader.unsigned();
     const end = start + reader.signed();
     if (start >= nodes || end < 0 || end >= nodes) throw new Error('a road leads to a node that is not in the file');
@@ -127,20 +131,22 @@ export function readRoads(file: ArrayBuffer): RoadFile {
     pointX.push(nodeX[end]);
     pointY.push(nodeY[end]);
     shape[edge + 1] = pointX.length;
+    if (isWanted(nodeX[start], nodeY[start])) edge += 1;
+    else pointX.length = pointY.length = shape[edge];
   }
   return {
     names,
     nodes,
-    edges,
+    edges: edge,
     nodeX,
     nodeY,
     nodeZ,
-    first,
-    second,
-    flags,
-    lanes,
-    street,
-    shape,
+    first: first.subarray(0, edge),
+    second: second.subarray(0, edge),
+    flags: flags.subarray(0, edge),
+    lanes: lanes.subarray(0, edge),
+    street: street.subarray(0, edge),
+    shape: shape.subarray(0, edge + 1),
     pointX: Float32Array.from(pointX),
     pointY: Float32Array.from(pointY),
   };

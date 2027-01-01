@@ -1,9 +1,12 @@
 /** Where the map looks. Pure numbers: it knows no element and no time. */
 import type { Point } from '../api.ts';
+import { CAYO_PERICO } from '../data/cayo-perico.ts';
 import { scaleAt, toScreen, toWorld, zoomOf, type View } from './view.ts';
 
 /** The world in metres. The middle of the map stays inside it. */
 const WORLD = { west: -4000, east: 4500, south: -4000, north: 8400 };
+/** Cayo Perico lies to the south-east of it. */
+const WORLD_WITH_CAYO_PERICO = { ...WORLD, east: CAYO_PERICO.east, south: CAYO_PERICO.south };
 const MAX_ZOOM = 7;
 /** `fitBounds` keeps the points this many pixels from the edges, or a fifth of the shorter side of a small map. */
 const FIT_MARGIN_PX = 72;
@@ -20,11 +23,18 @@ export interface Look {
 const between = (least: number, value: number, most: number): number => Math.min(most, Math.max(least, value));
 
 export class Camera {
-  #x = (WORLD.west + WORLD.east) / 2;
-  #y = (WORLD.south + WORLD.north) / 2;
+  readonly #world: typeof WORLD;
+  #x: number;
+  #y: number;
   #zoom = -Infinity;
   #width = 0;
   #height = 0;
+
+  constructor(cayoPerico = false) {
+    this.#world = cayoPerico ? WORLD_WITH_CAYO_PERICO : WORLD;
+    this.#x = (this.#world.west + this.#world.east) / 2;
+    this.#y = (this.#world.south + this.#world.north) / 2;
+  }
 
   get look(): Look {
     return { x: this.#x, y: this.#y, zoom: this.#zoom };
@@ -39,15 +49,16 @@ export class Camera {
   /** The zoom that shows the whole world. A map without a size takes any zoom, so it keeps the one it was given. */
   get minZoom(): number {
     if (this.#width === 0 || this.#height === 0) return -Infinity;
-    const [width, height] = [WORLD.east - WORLD.west, WORLD.north - WORLD.south];
+    const { west, east, south, north } = this.#world;
+    const [width, height] = [east - west, north - south];
     return Math.min(MAX_ZOOM, zoomOf(Math.min(this.#width / width, this.#height / height)));
   }
 
   /** The nearest allowed look. */
   allowed({ x, y, zoom }: Look): Look {
     return {
-      x: between(WORLD.west, x, WORLD.east),
-      y: between(WORLD.south, y, WORLD.north),
+      x: between(this.#world.west, x, this.#world.east),
+      y: between(this.#world.south, y, this.#world.north),
       zoom: between(this.minZoom, zoom, MAX_ZOOM),
     };
   }

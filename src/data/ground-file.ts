@@ -4,6 +4,7 @@
  * The shapes are in groups of one kind (sea, land, road and so on). Each group is cut into chunks of the world, so a view
  * draws only the chunks that it can see. Corners and indices take 16 bits in the file; the reader unpacks them.
  */
+import { EVERYWHERE, type PlaceTest } from './cayo-perico.ts';
 
 /** A part of a group: where it is in its buffer, and the box around its shapes in metres. */
 export interface Chunk {
@@ -65,7 +66,8 @@ interface Head {
   }[];
 }
 
-export function readGround(bytes: ArrayBuffer): GroundMesh {
+/** The groups hold the chunks whose middle `isWanted`. The corners of the others stay in the lists, and nothing draws them. */
+export function readGround(bytes: ArrayBuffer, isWanted: PlaceTest = EVERYWHERE): GroundMesh {
   const [magic, headLength] = bytes.byteLength < HEAD_START ? [0, 0] : new Uint32Array(bytes, 0, 2);
   if (magic !== MAGIC) throw new Error('this is not a ground file');
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, HEAD_START, headLength))) as Head;
@@ -100,10 +102,12 @@ export function readGround(bytes: ArrayBuffer): GroundMesh {
   const lineChunk = ([start, count, west, south, east, north]: ChunkRow): Chunk => {
     return { start, count, west, south, east, north };
   };
+  const isWantedChunk = ({ west, south, east, north }: Chunk): boolean =>
+    isWanted((west + east) / 2, (south + north) / 2);
   const groups = new Map(
     head.groups.map(({ name, form, chunks }) => [
       name,
-      { form, chunks: chunks.map(form === 'line' ? lineChunk : unpack) },
+      { form, chunks: chunks.map(form === 'line' ? lineChunk : unpack).filter(isWantedChunk) },
     ]),
   );
 

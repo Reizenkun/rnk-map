@@ -17,7 +17,7 @@ import { showError } from './view/show-error.ts';
 import { zoomOf, type View } from './view/view.ts';
 
 export type * from './api.ts';
-export type LayerOptions = Pick<MapOptions, 'dataUrl' | 'theme' | 'language' | 'postals'>;
+export type LayerOptions = Pick<MapOptions, 'dataUrl' | 'theme' | 'language' | 'postals' | 'cayoPerico'>;
 
 export interface RnkMapLayer extends Leaflet.Layer {
   /** Settles when the first picture is on the map. Fails when a file or WebGL2 is missing. */
@@ -63,7 +63,7 @@ function viewOf(L: typeof Leaflet, map: Leaflet.Map, center: Leaflet.LatLng, zoo
 }
 
 export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}): RnkMapLayer {
-  const files = filesOf(options.dataUrl);
+  const files = filesOf(options.dataUrl, options.cayoPerico);
 
   class Layer extends L.Layer implements RnkMapLayer {
     #ready = new Ready();

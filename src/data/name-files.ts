@@ -2,6 +2,7 @@
  * Reads the texts of the map: `labels.json` with the names in English and Russian, `names.<code>.json` for another language,
  * and `postals.json`.
  */
+import { EVERYWHERE, type PlaceTest } from './cayo-perico.ts';
 
 export type PlaceKind = 'city' | 'town' | 'district' | 'nature' | 'water' | 'place';
 /** A name in English and in Russian. */
@@ -39,7 +40,8 @@ export interface NameData {
 
 const VERSION = 1;
 
-export function readNames(file: unknown): NameData {
+/** The names of the places that `isWanted`. */
+export function readNames(file: unknown, isWanted: PlaceTest = EVERYWHERE): NameData {
   const { version, places, streets, spots } = (file ?? {}) as Partial<NameData> & { version?: number };
   if (version !== VERSION) {
     throw new Error(
@@ -48,7 +50,11 @@ export function readNames(file: unknown): NameData {
   }
   if (!Array.isArray(places) || !Array.isArray(streets) || !Array.isArray(spots))
     throw new Error('this is not a file of names');
-  return { places, streets, spots };
+  return {
+    places: places.filter(({ x, y }) => isWanted(x, y)),
+    streets,
+    spots: spots.filter(([, x, y]) => isWanted(x, y)),
+  };
 }
 
 /** A postal code and its place in metres. */

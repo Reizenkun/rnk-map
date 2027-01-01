@@ -5,6 +5,7 @@
  * An ARC is an edge with a direction. Arc `2e` runs from the first node of edge `e` to the second, arc `2e + 1` runs back.
  * So `arc >> 1` is the edge, and `arc ^ 1` is the same road the other way.
  */
+import type { PlaceTest } from '../data/cayo-perico.ts';
 import { AVOIDED, CLASS_BITS, OUTSIDE, readRoads, type RoadFile } from './roads-file.ts';
 
 /** The usual speed on each class of road in km/h: motorway, ramp, main road, street, minor road, track. */
@@ -49,8 +50,8 @@ export class RoadNet {
   readonly #endDirections: Float32Array;
   readonly #seconds: Float32Array;
 
-  constructor(bytes: ArrayBuffer) {
-    this.file = readRoads(bytes);
+  constructor(bytes: ArrayBuffer, isWanted?: PlaceTest) {
+    this.file = readRoads(bytes, isWanted);
     const { nodes, edges, pointX } = this.file;
     this.along = new Float32Array(pointX.length);
     this.#lengths = new Float32Array(edges);

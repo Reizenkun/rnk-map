@@ -107,10 +107,21 @@ export function roadFile(
   return join([new TextEncoder().encode('GTAR'), words, Uint8Array.from([...text, ...nodeBytes, ...edgeBytes])]);
 }
 
-/** An island with a city, a square of streets with names, and postal codes. For the check in the browser. */
+/**
+ * An island with a city, a square of streets with names, and postal codes. A second one with a road lies where Cayo Perico is.
+ * For the check in the browser.
+ */
 export const ISLAND = {
   ground: groundFile([
-    { name: 'land', form: 'mesh', chunks: [[-2000, -3000, 2000, -3000, 0, 6000]], shades: [100, 100, 100] },
+    {
+      name: 'land',
+      form: 'mesh',
+      chunks: [
+        [-2000, -3000, 2000, -3000, 0, 6000],
+        [4000, -6000, 6000, -6000, 5000, -4000],
+      ],
+      shades: [100, 100, 100, 100, 100, 100],
+    },
     { name: 'city', form: 'area', chunks: [[-900, -2000, 900, -2000, 0, 500]] },
     { name: 'line-main', form: 'line', chunks: [[-500, -1500, 500, -1500]] },
   ]),
@@ -120,12 +131,15 @@ export const ISLAND = {
       [-500, -500, 10],
       [500, -1500, 10],
       [500, -500, 10],
+      [4800, -5600, 10],
+      [5200, -5600, 10],
     ],
     [
       { from: 0, to: 1, lanes: [1, 1], street: 1 },
       { from: 0, to: 2, lanes: [1, 1], street: 2 },
       { from: 1, to: 3, lanes: [1, 1], street: 2 },
       { from: 2, to: 3, lanes: [1, 1], street: 1 },
+      { from: 4, to: 5, lanes: [1, 1] },
     ],
     [
       ['First St', 'Первая улица'],
@@ -134,7 +148,10 @@ export const ISLAND = {
   ),
   names: {
     version: 1,
-    places: [{ kind: 'city', text: ['Island City', 'Город на острове'], x: 0, y: -1000, zoom: 0 }],
+    places: [
+      { kind: 'city', text: ['Island City', 'Город на острове'], x: 0, y: -1000, zoom: 0 },
+      { kind: 'city', text: ['Far Island', 'Дальний остров'], x: 5000, y: -5300, zoom: 0 },
+    ],
     streets: [['First St', 'Первая улица']],
     spots: [[0, -500, -1000, 90, 2, 1, 12]],
   } satisfies NameData & { version: number },
