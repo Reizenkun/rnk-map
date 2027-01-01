@@ -89,6 +89,8 @@ export class RnkMapView implements MapView {
     this.#postals = new PostalCodes(this.#files, () => this.#language.current);
     const layers = ['ground', 'names', 'markers', 'hovers'];
     const [ground, names, markers, hover] = layers.map((name) => layerIn(this.#box, `rnk-map-${name}`));
+    // They come with the first picture.
+    markers.remove();
     this.#drawing = new Drawing({
       ground,
       names,
@@ -100,12 +102,14 @@ export class RnkMapView implements MapView {
       zones: this.#zones,
       language: this.#language.first,
       onOpen: (error) => {
+        // After a lost context they are still there.
+        if (!markers.isConnected) hover.before(markers);
         showError(this.#box, error);
         this.#ready.settle(error);
       },
     });
-    this.#markers = new Markers(markers);
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    this.#markers = new Markers(markers, () => reducedMotion.matches);
     this.#motion = new Motion(this.#camera, () => reducedMotion.matches || !this.#drawing.isOpen);
     this.#gestures = this.#createGestures();
 

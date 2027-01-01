@@ -1,6 +1,7 @@
 /** The programs of the graphics card. All lengths are pixels of the screen, and every colour is multiplied by its opacity. */
 import { SHADE_STEP } from '../data/ground-file.ts';
 import { RAMP } from './paint.ts';
+import { ZONE_FADE_MS } from './zones.ts';
 
 /** From metres to pixels around the middle of the view, y up. */
 const CAMERA = `#version 300 es
@@ -46,20 +47,25 @@ void main() { o_colour = u_colour; }
 `;
 
 /**
- * All zones in one call: each corner has the colour, the opacity and the number of its zone. The zone under the cursor covers
- * a little more of the ground, but one that is not visible stays so.
+ * All zones in one call: each corner has the colour, the opacity, the number and the time of its zone. The time is when the
+ * zone began to come or, as a negative number, when it will have gone. The zone under the cursor covers a little more of the
+ * ground, but one that is not visible stays so.
  */
 export const ZONE_VERTEX = `${CAMERA}
 layout(location = 0) in vec2 a_place;
 layout(location = 1) in vec4 a_colour;
 layout(location = 2) in float a_number;
+layout(location = 3) in float a_timeMs;
+uniform float u_nowMs;
 uniform float u_litNumber;
+uniform float u_light;
 out vec4 v_colour;
 void main() {
   gl_Position = toClip(toPx(a_place));
   bool isLit = a_number == u_litNumber && a_colour.a > 0.0;
-  float opacity = min(a_colour.a + (isLit ? 0.14 : 0.0), 1.0);
-  v_colour = vec4(a_colour.rgb, 1.0) * opacity;
+  float opacity = min(a_colour.a + (isLit ? 0.14 * u_light : 0.0), 1.0);
+  float passedMs = a_timeMs < 0.0 ? -a_timeMs - u_nowMs : u_nowMs - a_timeMs;
+  v_colour = vec4(a_colour.rgb, 1.0) * opacity * smoothstep(0.0, ${ZONE_FADE_MS}.0, passedMs);
 }
 `;
 

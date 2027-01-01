@@ -157,6 +157,20 @@ const readData = (name) => browser.run(async (path) => (await fetch(path)).json(
 
 const near = (value, wanted, by) => assert.ok(Math.abs(value - wanted) <= by, `${value} is not near ${wanted}`);
 
+/** The first picture, markers, zones and the route come and go within this time. */
+const FADED_MS = 400;
+
+/** Waits until the map rests, and answers how many pictures of the ground it took. Each step of a fade is one of its own. */
+async function drawsOf(act) {
+  const before = await browser.run(() => seen.draws);
+  await act();
+  for (let [last, now] = [null, before]; now !== last;) {
+    await pause(300);
+    [last, now] = [now, await browser.run(() => seen.draws)];
+  }
+  return (await browser.run(() => seen.draws)) - before;
+}
+
 // The pages ---------------------------------------------------------------------------------------------------------------
 
 for (const [name, path] of PAGES) {
@@ -250,7 +264,7 @@ await check('the search takes a postal code, goes there and sets the waypoint', 
   await browser.run(() => document.querySelector('#codes button:last-child').click());
   await waitFor((text) => document.getElementById('rest').textContent.endsWith(`postal ${text}`), wanted.at(-1)[0]);
   await pressKey('Escape');
-  assert.ok(!(await browser.run(isOpen)));
+  await waitFor(() => document.getElementById('page').hidden);
 
   // With `ClickSetsWaypoint = false` the map only goes there and shows the code. Without codes and places there is no field.
   const message = {
@@ -282,7 +296,7 @@ async function openPage(places, shown = places.length, options = {}) {
   await browser.goto(`${address}/release/rnk-map/web/index.html`);
   const message = { action: 'open', language: 'en', theme: 'dark', postals: 'hover', zoom: 4, clickSetsWaypoint: true };
   const player = { x: 0, y: -1500 };
-  await browser.run((data) => window.postMessage(data), {
+  await browser.run((data) => window.postMessage((window.opening = data)), {
     ...message,
     player,
     waypoint: false,
@@ -293,7 +307,7 @@ async function openPage(places, shown = places.length, options = {}) {
   });
   await waitFor(isDrawn);
   await waitFor((count) => document.querySelectorAll('.rnk-map-marker').length === count, shown);
-  await pause(300);
+  await pause(FADED_MS);
 }
 
 /** The colours of the screen at some places, as `[red, green, blue]`. A picture of another address cannot be read in the page. */
@@ -633,24 +647,28 @@ await check('the arrow keys go through the list, open a category and go from pla
   assert.equal((await browser.run(rowsOfList)).length, 3);
 });
 
+let films = 0;
+
 /** The different answers of `read`, frame by frame: while `act` runs, and for half a second after it. */
 async function film(read, act) {
+  films += 1;
+  const name = `film${films}`;
   await browser.run(`() => {
-    const seen = (window.film = []);
+    const seen = (window.${name} = []);
     const look = () => {
       const now = (${read})();
       if (now !== seen.at(-1)) seen.push(now);
-      if (window.film === seen) requestAnimationFrame(look);
+      if (window.${name} === seen) requestAnimationFrame(look);
     };
     look();
   }`);
   await act();
   await pause(500);
-  return browser.run(() => {
-    const seen = window.film;
-    window.film = null;
+  return browser.run((name) => {
+    const seen = window[name];
+    window[name] = null;
     return seen;
-  });
+  }, name);
 }
 
 /** Checks that something went from one number to another one in many small steps. */
@@ -659,9 +677,35 @@ function isSmooth(seen, from, to) {
   assert.ok(seen.length > 5, `only ${seen}`);
 }
 
+/** For `film`: how much of an element there is to see. -1: it is not in the page. */
+const opacityOf = (selector) => `() => {
+  const element = document.querySelector('${selector}');
+  return element === null ? -1 : Number(getComputedStyle(element).opacity);
+}`;
+
+await check('the page fades when it closes, and one that opens again on the way is all there', async () => {
+  await openPage([SHOP]);
+  const opacity = `() => document.getElementById('page').hidden ? 0 : (${opacityOf('#page')})()`;
+  isSmooth(await film(opacity, () => pressKey('Escape')), 1, 0);
+  assert.ok(
+    await browser.run(() => document.getElementById('page').hidden && document.querySelector('.rnk-map') === null),
+  );
+
+  await openPage([SHOP]);
+  await browser.run(async () => {
+    window.postMessage({ action: 'close' });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    window.postMessage(window.opening);
+  });
+  await pause(200);
+  await waitFor(isDrawn);
+  await pause(FADED_MS);
+  const isThere = `() => !document.getElementById('page').hidden && document.querySelectorAll('.rnk-map-marker').length`;
+  assert.deepEqual([await browser.run(isThere), await film(opacityOf('#page'), () => pause(0))], [1, [1]]);
+});
+
 await check('the list, the card of the route and the names come and go smoothly', async () => {
   await openPage([SHOP, SHOP_2, GUNS, GANG]);
-  const opacityOf = (selector) => `() => Number(getComputedStyle(document.querySelector('${selector}')).opacity)`;
   isSmooth(await film(opacityOf('#places'), () => press('#fold')), 0, 1);
   isSmooth(await film(opacityOf('#places'), () => press('#fold')), 1, 0);
 
@@ -680,9 +724,13 @@ await check('the list, the card of the route and the names come and go smoothly'
     ['visible 1'],
   );
 
-  // Another waypoint only changes the text of the card.
+  // Another waypoint only changes the text of the card, and it has a pin of its own.
   isSmooth(await film(opacityOf('#card'), () => click(900, 500)), 0, 1);
-  assert.deepEqual(await film(opacityOf('#card'), () => click(700, 250)), [1]);
+  const pins = `() => document.querySelectorAll('.rnk-map-pin').length`;
+  const count = await film(pins, async () => {
+    assert.deepEqual(await film(opacityOf('#card'), () => click(700, 250)), [1]);
+  });
+  assert.deepEqual(count, [1, 2, 1]);
   isSmooth(await film(opacityOf('#card'), () => press('#clear')), 1, 0);
 
   const name = opacityOf('[data-id="blip:1"] .rnk-map-label');
@@ -821,7 +869,7 @@ await check('the page shows the zones of the game and of other resources, and hi
     [0, 255, 0],
   ];
   const look = async (shown) => {
-    await pause(150);
+    await pause(FADED_MS);
     const found = await coloursAt([...places, ...outside]);
     found.forEach((colour, i) => {
       const isZone = i < 3 && shown[i];
@@ -948,6 +996,84 @@ await check('a click gives the place under the cursor, and a marker its id', asy
   assert.deepEqual(markers, ['garage']);
 });
 
+await check('the first picture comes smoothly: the ground, the names and the markers', async () => {
+  await openMap(START);
+  await browser.run(() => map.ready);
+  await pause(FADED_MS);
+  for (const part of ['.rnk-map-ground canvas', '.rnk-map-sheet', '.rnk-map-markers']) {
+    const seen = await film(opacityOf(part), () =>
+      browser.run(async () => {
+        map.destroy();
+        window.map = openMap();
+        map.setMarker('shop', { x: 0, y: -1500 });
+        await map.ready;
+      }),
+    );
+    // The last map, no map, and the new one.
+    assert.deepEqual(seen.slice(0, 2), [1, -1]);
+    isSmooth(seen.slice(2), 0, 1);
+  }
+});
+
+await check('a marker grows when it comes and shrinks when it goes, alone and with a hundred others', async () => {
+  await openMap(START);
+  await browser.run(async () => {
+    await map.ready;
+    map.setMarker('stays', { x: 300, y: -1500 });
+    window.change = (count, isThere) => {
+      for (let i = 0; i < count; i += 1) map.setMarker(`${i}`, isThere ? { x: i * 10 - 500, y: -1700 } : null);
+    };
+  });
+  await pause(FADED_MS);
+  // A marker that goes has no id any more, so the film keeps its element. The sheet around it can fade in its place.
+  const look = `() => {
+    const root = (window.first = document.querySelector('[data-id="0"]') ?? window.first);
+    if (!root?.isConnected) return 0;
+    const [body, sheet] = [root.firstElementChild, root.parentElement].map((element) => getComputedStyle(element).opacity);
+    return body * sheet;
+  }`;
+  const width = `() => document.querySelector('[data-id="0"]')?.firstElementChild.getBoundingClientRect().width ?? 0`;
+  const stays = `() => {
+    const root = document.querySelector('[data-id="stays"]');
+    return getComputedStyle(root.firstElementChild).opacity * getComputedStyle(root.parentElement).opacity;
+  }`;
+  for (const count of [1, 100]) {
+    for (const isThere of [true, false]) {
+      const act = () => browser.run((...values) => change(...values), count, isThere);
+      const seen = await film(stays, async () => isSmooth(await film(look, act), isThere ? 0 : 1, isThere ? 1 : 0));
+      assert.deepEqual(seen, [1]);
+      assert.equal(
+        await browser.run(() => document.querySelectorAll('.rnk-map-marker').length),
+        isThere ? count + 1 : 1,
+      );
+    }
+  }
+  const sizes = await film(width, () => browser.run(() => change(1, true)));
+  assert.ok(sizes.length > 5 && Math.min(...sizes.slice(1)) < 0.8 * sizes.at(-1), `the widths are ${sizes}`);
+
+  // One that goes and comes before the next picture stays as it is.
+  const again = await film(stays, () =>
+    browser.run(() => {
+      const root = document.querySelector('[data-id="stays"]');
+      map.setMarker('stays', null);
+      map.setMarker('stays', { x: 320, y: -1500 });
+      if (document.querySelector('[data-id="stays"]') !== root) throw new Error('another element');
+    }),
+  );
+  assert.deepEqual(again, [1]);
+
+  // For a player who wants no motion they come and go at once.
+  const setMotion = (value) =>
+    browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+  await setMotion('reduce');
+  try {
+    assert.deepEqual(await film(look, () => browser.run(() => change(1, false))), [1, 0]);
+    assert.deepEqual(await film(look, () => browser.run(() => change(1, true))), [0, 1]);
+  } finally {
+    await setMotion('');
+  }
+});
+
 await check('a label can come under the cursor only, in place of the postal code', async () => {
   await openMap({ ...START, postals: 'hover' });
   await browser.run(() => map.ready);
@@ -1035,7 +1161,7 @@ async function setZones(zones) {
   await browser.run((list) => {
     for (const [id, zone] of Object.entries(list)) map.setZone(id, zone);
   }, zones);
-  await pause(100);
+  await pause(FADED_MS);
 }
 
 /** A map without its names: a letter on a zone has no colour of the zone. */
@@ -1045,6 +1171,7 @@ async function openBareMap(options = {}) {
     document.head.insertAdjacentHTML('beforeend', '<style>.rnk-map-names { display: none }</style>');
     await map.ready;
   });
+  await pause(FADED_MS);
 }
 
 const ZONE_COLOURS = { circle: [255, 128, 0], box: [0, 160, 255], notched: [224, 50, 50] };
@@ -1128,6 +1255,32 @@ await check('the border of a zone is smooth', async () => {
   assert.ok(greys.size >= 3, `the greys of the border are ${[...greys]}`);
 });
 
+await check('zones, their light and the route fade, and a change of one that is there takes one picture', async () => {
+  await openBareMap();
+  await move(5, 5);
+  const setZone = (zone) => drawsOf(() => browser.run((one) => map.setZone('zone', one), zone));
+  const setRoute = (...ups) =>
+    drawsOf(() =>
+      browser.run(
+        (points) => map.setRoute(points),
+        ups.length === 0 ? null : { points: ups.map((up) => at(-300 + up * 5, up)) },
+      ),
+    );
+  const fades = async (counting) => {
+    const count = await counting;
+    assert.ok(count > 6 && count < 40, `${count} pictures`);
+  };
+  const zone = { ...at(0, 0), radius: 50 * METRES, label: 'Zone' };
+  await fades(setZone(zone));
+  assert.equal(await setZone({ ...zone, color: '#00ff00' }), 1);
+  await fades(drawsOf(() => move(...pixelOf([0, 0]))));
+  await fades(drawsOf(() => move(5, 5)));
+  await fades(setZone(null));
+  await fades(setRoute(0, 100));
+  assert.equal(await setRoute(0, 120), 1);
+  await fades(setRoute());
+});
+
 await check('the zone that the cursor names gets stronger, and only this one', async () => {
   await openBareMap();
   await browser.run(() => (document.head.lastElementChild.textContent += '.rnk-map-hovers { display: none }'));
@@ -1146,6 +1299,7 @@ await check('the zone that the cursor names gets stronger, and only this one', a
     large: { ...at(-300, 0), radius: 150 * METRES, color: '#00ff00', label: 'Large' },
   });
   const look = async (circle, large, box) => {
+    await pause(FADED_MS);
     const [first, second, third, last] = await coloursAt(places);
     const green = (colour) => mixed(colour, [0, 255, 0], large);
     nearColour(first, mixed(green(ground[0]), ZONE_COLOURS.circle, circle));
@@ -1164,13 +1318,13 @@ await check('the zone that the cursor names gets stronger, and only this one', a
   await look(0.36, 0.36, 0.36);
   // A cursor that stays in its zone draws nothing, and a drag takes the light away.
   await move(...pixelOf([-400, 0]));
+  await pause(FADED_MS);
   const draws = await browser.run(() => seen.draws);
   await move(...pixelOf([-401, 0]));
   await pause(100);
   assert.equal(await browser.run(() => seen.draws), draws);
   await browser.mouse('mousePressed', ...pixelOf([-401, 0]));
   await move(...pixelOf([-401, 1]), {});
-  await pause(50);
   await look(0.36, 0.36, 0.36);
   await browser.mouse('mouseReleased', ...pixelOf([-401, 1]), { buttons: 0 });
 });
@@ -1184,7 +1338,7 @@ await check(
       large: { ...at(0, 0), radius: 200 * METRES, opacity: 1 },
     });
     await browser.run((points) => map.setRoute({ points }), [at(-300, 20), at(300, 20)]);
-    await pause(100);
+    await pause(FADED_MS);
     const places = [
       [0, -20],
       [100, -20],
@@ -1214,7 +1368,7 @@ await check(
       lost.restoreContext();
     });
     await waitFor(() => seen.contexts.length === 2 && document.querySelector('.rnk-map-ground canvas') !== null);
-    await pause(300);
+    await pause(500);
     await look();
   },
 );
@@ -1287,7 +1441,7 @@ await check(
     await browser.run(() => map.setPostals('off'));
     await waitFor(() => document.querySelector('.rnk-map-hover').textContent === 'Home');
     await setZones({ circle: null, box: null, notched: null, home: null });
-    assert.equal(await browser.run(() => document.querySelector('.rnk-map-hover')), null);
+    assert.ok(await browser.run(() => document.querySelector('.rnk-map-hover') === null));
   },
 );
 
@@ -1629,29 +1783,20 @@ await check('a name that comes later is as sharp as one of the first picture', a
 
 await check('the postal codes stand on the map only when they are asked for, and come and go smoothly', async () => {
   await openMap(START);
+  await browser.run(() => map.ready);
   const [[, x, y]] = await readData('postals.json');
   await openCodes({ center: { x, y }, postals: 'off' });
   assert.equal((await codesIn()).colour, 0);
-  // Each step of a fade is a picture of its own. This waits until the map rests, and answers how many there were.
-  const drawsOf = async (act, ...values) => {
-    const before = await browser.run(() => seen.draws);
-    await browser.run(act, ...values);
-    for (let [last, now] = [null, before]; now !== last;) {
-      await pause(300);
-      [last, now] = [now, await browser.run(() => seen.draws)];
-    }
-    return (await browser.run(() => seen.draws)) - before;
-  };
-  assert.ok((await drawsOf(() => map.setPostals('always'))) > 6);
+  assert.ok((await drawsOf(() => browser.run(() => map.setPostals('always')))) > 6);
   const near = await codesIn();
   assert.ok(near.colour > 0);
 
   // Also far away, and back again they are as sharp as before.
-  await drawsOf((center) => map.setView(center, 2), { x, y });
+  await drawsOf(() => browser.run((center) => map.setView(center, 2), { x, y }));
   assert.ok((await codesIn()).colour > 0);
-  await drawsOf((center) => map.setView(center, 6), { x, y });
+  await drawsOf(() => browser.run((center) => map.setView(center, 6), { x, y }));
   assert.deepEqual(await codesIn(), near);
-  assert.ok((await drawsOf(() => map.setPostals('off'))) > 6);
+  assert.ok((await drawsOf(() => browser.run(() => map.setPostals('off')))) > 6);
   assert.equal((await codesIn()).colour, 0);
 });
 
@@ -1787,8 +1932,10 @@ await check('the layer for Leaflet has the zones too, in one picture, and keeps 
     const before = draws.length;
     for (let i = 0; i < 50; i += 1) layer.setZone(`zone ${i}`, { x: city.x, y: city.y, radius: 900 - i, opacity: 0 });
     layer.setZone('top', { x: city.x, y: city.y, radius: 600, color: '#00ff00', opacity: 1, label: 'Zone' });
-    await pause(300);
-    return draws.length - before;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const count = draws.length - before;
+    await pause(400);
+    return count;
   });
   assert.equal(counts, 1);
   const place = await browser.run(() => {

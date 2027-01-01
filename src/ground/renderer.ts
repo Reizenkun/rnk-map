@@ -36,8 +36,13 @@ export interface Scene {
   readonly width: number;
   readonly height: number;
   readonly pixelRatio: number;
-  /** The number of the zone under the cursor in the list of `setZones`, or -1. */
+  /** The time for the zones, as `performance.now()`. */
+  readonly nowMs: number;
+  /** The number of the zone under the cursor in the list of `setZones`, or -1, and how much of its light is there. */
   readonly litZone: number;
+  readonly light: number;
+  /** The opacity of the route. */
+  readonly routeOpacity: number;
 }
 
 /** The picture is drawn here with several samples for each pixel, and then copied to the canvas. */
@@ -119,10 +124,11 @@ export class Renderer {
     this.#zoneCorners = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#zoneCorners);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    for (let place = 0; place < 3; place += 1) gl.enableVertexAttribArray(place);
+    for (let place = 0; place < 4; place += 1) gl.enableVertexAttribArray(place);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, ZONE_CORNER_BYTES, 0);
     gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, ZONE_CORNER_BYTES, 8);
     gl.vertexAttribPointer(2, 1, gl.FLOAT, false, ZONE_CORNER_BYTES, 12);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, ZONE_CORNER_BYTES, 16);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
@@ -131,7 +137,7 @@ export class Renderer {
     this.#colours = colours;
   }
 
-  /** The line of the route in metres. Fewer than two points take it away. */
+  /** The line of the route in metres. */
   setRoute(x: readonly number[], y: readonly number[]): void {
     const gl = this.#gl;
     const numbers = new Float32Array((x.length * POINT_BYTES) / 4);
@@ -153,7 +159,7 @@ export class Renderer {
 
   draw(scene: Scene): void {
     const gl = this.#gl;
-    const { view, width, height, pixelRatio, litZone } = scene;
+    const { view, width, height, pixelRatio } = scene;
     const target = this.#fit(scene);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
     gl.viewport(0, 0, width, height);
@@ -183,13 +189,15 @@ export class Renderer {
     gl.disable(gl.SAMPLE_COVERAGE);
     if (this.#zoneIndices > 0) {
       gl.useProgram(this.#zones.program);
-      gl.uniform1f(this.#zones.at('u_litNumber'), litZone);
+      gl.uniform1f(this.#zones.at('u_nowMs'), scene.nowMs);
+      gl.uniform1f(this.#zones.at('u_litNumber'), scene.litZone);
+      gl.uniform1f(this.#zones.at('u_light'), scene.light);
       gl.bindVertexArray(this.#zoneArray);
       gl.drawElements(gl.TRIANGLES, this.#zoneIndices, gl.UNSIGNED_INT, 0);
     }
-    if (this.#routePoints > 1) {
+    if (this.#routePoints > 1 && scene.routeOpacity > 0) {
       for (const { colour, widthPx } of ROUTE_STEPS) {
-        this.#useLine(this.#colour(colour), 1, widthPx * pixelRatio);
+        this.#useLine(this.#colour(colour), scene.routeOpacity, widthPx * pixelRatio);
         this.#drawLine(this.#routeBuffer, 0, this.#routePoints);
       }
     }

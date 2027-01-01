@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Zone } from '../src/api.ts';
 import type { Colour } from '../src/ground/colours.ts';
-import { Zones, packZones } from '../src/ground/zones.ts';
+import { ZONE_CORNER_BYTES, Zones, packZones } from '../src/ground/zones.ts';
 
 function zonesOf(list: Record<string, Zone>): Zones {
   const zones = new Zones();
@@ -40,7 +40,7 @@ test('a circle is round to a hundredth of its size, and its surface has no gap',
 test('the shape is that of the field with a value: a page can fill a zone from its settings', () => {
   const none = undefined;
   const same = (given: Zone, plain: Zone): void =>
-    assert.deepEqual(zonesOf({ a: given }).sorted[0], zonesOf({ a: plain }).sorted[0]);
+    assert.deepEqual(zonesOf({ a: given }).sorted[0].ring, zonesOf({ a: plain }).sorted[0].ring);
   const [middle, sides] = [
     { x: 10, y: 20 },
     { width: 200, height: 60 },
@@ -91,6 +91,34 @@ test('the list stays the same until a change, and a large zone comes before a sm
   assert.equal(zones.sorted.length, 3);
 });
 
+test('a zone that goes stays until it has faded out, and one that changes does not come anew', () => {
+  const zones = zonesOf({ a: { x: 0, y: 0, radius: 10, label: 'A' } });
+  const [come] = zones.sorted;
+  assert.equal(zones.isFading, true);
+  zones.step(come.timeMs + 1000);
+  assert.deepEqual([zones.isFading, zones.sorted], [false, [come]]);
+
+  zones.set('a', { x: 50, y: 0, radius: 10, label: 'A' });
+  const [changed] = zones.sorted;
+  assert.deepEqual([changed.ring[0], changed.timeMs, changed.isGoing], [60, come.timeMs, false]);
+  assert.equal(zones.isFading, false);
+
+  // One that goes and comes before the next picture is as visible as before.
+  zones.set('a', null);
+  zones.set('a', { x: 50, y: 0, radius: 10, label: 'A' });
+  assert.equal(zones.sorted.length, 1);
+  assert.ok(Math.abs(zones.sorted[0].timeMs - come.timeMs) < 50);
+
+  const nowMs = performance.now();
+  zones.set('a', null);
+  const [going] = zones.sorted;
+  assert.deepEqual([going.isGoing, going.ring, zones.at({ x: 50, y: 0 })], [true, changed.ring, undefined]);
+  zones.step(nowMs);
+  assert.equal(zones.sorted.length, 1);
+  zones.step(going.timeMs);
+  assert.deepEqual(zones.sorted, []);
+});
+
 test('the card gets the corners of all zones with their colour and number, and triangles that keep to their zone', () => {
   const zones = zonesOf({
     b: { points: pointsOf(7, 7, 8, 7, 8, 8), color: 'half', opacity: 0.5 },
@@ -100,10 +128,11 @@ test('the card gets the corners of all zones with their colour and number, and t
   const colourOf = (text: string | undefined): Colour => (text === 'half' ? [1, 0.6, 0, 0.5] : [0, 0, 1, 1]);
   const { corners, indices } = packZones(zones.sorted, { opacity: 0.4, colourOf });
   const cornerAt = (i: number): number[] => {
-    const [x, y, , number] = new Float32Array(corners.buffer, i * 16, 4);
-    return [x, y, number, ...corners.subarray(i * 16 + 8, i * 16 + 12)];
+    const from = i * ZONE_CORNER_BYTES;
+    const [x, y, , number] = new Float32Array(corners.buffer, from, 4);
+    return [x, y, number, ...corners.subarray(from + 8, from + 12)];
   };
-  assert.equal(corners.length, (4 + 3 + 3) * 16);
+  assert.equal(corners.length, (4 + 3 + 3) * ZONE_CORNER_BYTES);
   assert.deepEqual([0, 3, 4, 6, 7].map(cornerAt), [
     [-10, -10, 0, 0, 0, 255, 255],
     [-10, 10, 0, 0, 0, 255, 255],

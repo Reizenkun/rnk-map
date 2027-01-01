@@ -92,13 +92,15 @@ let texts = TEXTS.en;
 let player = null;
 let waypoint = null;
 let hasPostals = false;
+/** The animation of a page that goes, or `null`. */
+let closing = null;
 /** The name of the marker under the waypoint, or its postal code, or an empty text. */
 let waypointName = '';
 let clickSetsWaypoint = true;
 
 function open(message) {
   const { language, theme, postals, zoom } = message;
-  close();
+  clear();
   ({ player, clickSetsWaypoint } = message);
   texts = TEXTS[language] ?? TEXTS.en;
   byId('clear').title = texts.clear;
@@ -122,7 +124,18 @@ function open(message) {
   showWaypoint(message.waypoint);
 }
 
+/** The page and the map in it fade away together. */
 function close() {
+  if (map === null || closing !== null) return;
+  const isCalm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const timing = { duration: isCalm ? 0 : 140, easing: 'ease-in', fill: 'forwards' };
+  closing = page.animate([{ opacity: 0, offset: 1 }], timing);
+  closing.onfinish = clear;
+}
+
+function clear() {
+  closing?.cancel();
+  closing = null;
   panel.use(null, texts);
   search.use(null, texts, false);
   places.use(null, texts);
@@ -132,12 +145,16 @@ function close() {
   hideCard();
 }
 
+/** Each place has a pin of its own, so that the pin goes from the last place and comes at the new one. */
+const pinOf = ({ x, y }) => `waypoint ${x} ${y}`;
+
 /** Shows the waypoint of the game with the way to it. `false` takes both away. */
 async function showWaypoint(place) {
+  if (waypoint !== null) map.setMarker(pinOf(waypoint), null);
   waypoint = place || null;
   // The way to another place only changes what the card says.
   if (waypoint === null) hideCard();
-  map.setMarker('waypoint', waypoint);
+  else map.setMarker(pinOf(waypoint), waypoint);
   const [shownMap, shownWaypoint] = [map, waypoint];
   // The map was closed or the waypoint changed while a file or the route was on its way.
   const isOld = () => map !== shownMap || waypoint !== shownWaypoint;

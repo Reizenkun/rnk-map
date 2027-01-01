@@ -89,6 +89,13 @@ body {
   color: var(--text-primary);
   border-radius: 16px;
   box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
+  animation: page-appear 160ms ease-out;
+}
+
+@keyframes page-appear {
+  from {
+    opacity: 0;
+  }
 }
 
 #map {

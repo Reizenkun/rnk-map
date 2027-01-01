@@ -125,6 +125,27 @@
   display: block;
 }
 
+/* The first picture comes smoothly: the ground, the names and the markers. */
+.rnk-map-ground canvas,
+.rnk-map-sheet,
+.rnk-map-markers {
+  animation: rnk-map-appear 320ms ease-out;
+}
+
+@keyframes rnk-map-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rnk-map-ground canvas,
+  .rnk-map-sheet,
+  .rnk-map-markers {
+    animation: none;
+  }
+}
+
 .rnk-map-names,
 .rnk-map-hovers {
   font-family: var(--rnk-map-font);

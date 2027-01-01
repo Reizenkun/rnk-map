@@ -11,6 +11,7 @@ import { Renderer, type Scene } from '../ground/renderer.ts';
 import { packZones, type Shape, type Zones } from '../ground/zones.ts';
 import { NameChoice, namesOf, postalNameOf, type MapName, type MeasureText } from '../names/choice.ts';
 import { CodeLayer } from '../names/code-layer.ts';
+import { Fade } from '../names/fade.ts';
 import type { Language } from '../names/language.ts';
 import { NameLayer } from '../names/name-layer.ts';
 import { plotText, type PostalCodes } from '../names/postals.ts';
@@ -57,12 +58,15 @@ export class Drawing {
   readonly #nameLayer: NameLayer;
   #view: View | null = null;
   #surface: Surface | null = null;
+  /** The last line of a route. It stays until it has faded out. */
   #route: Pick<Line, 'x' | 'y'> = { x: [], y: [] };
   #isRouteNew = false;
+  readonly #routeFade = new Fade(0, 0);
   /** The zones that the graphics card has, `null` when it needs them anew. */
   #zones: readonly Shape[] | null = null;
-  /** The zone that the cursor names, as the last picture shows it. */
-  #litZone: Shape | undefined;
+  /** The id of the zone that the cursor names, or that of the last one while its light fades out. */
+  #litZone = '';
+  #light = new Fade(0, 0);
   /** The language of `setLanguage`, `null` before its first call. */
   #language: Language | null = null;
   #nameData: NameData | null = null;
@@ -125,15 +129,17 @@ export class Drawing {
     this.#restTimer = setTimeout(() => {
       this.#isAtRest = true;
       this.#drawNames();
-      this.#drawCodes();
+      this.#drawGround();
     }, REST_MS);
     this.#drawNames();
     this.#drawGround();
   }
 
-  /** The line of the route from the next `place` on. */
+  /** The line of the route from the next `place` on. Without points the last line goes. */
   setRoute(route: Pick<Line, 'x' | 'y'>): void {
-    this.#route = route;
+    const isThere = route.x.length > 1;
+    if (isThere) this.#route = route;
+    this.#routeFade.turn(isThere ? 1 : 0);
     this.#isRouteNew = true;
   }
 
@@ -203,15 +209,22 @@ export class Drawing {
       host,
       textsAt: (place) => ({ zone: zones.at(place)?.label ?? '', plot: this.#plotAt?.(place) ?? '' }),
       onMove: () => {
-        if (this.#zoneAtCursor() !== this.#litZone) this.#drawGround();
+        this.#lightZone();
+        this.#animate();
       },
     });
     this.#hover.follow(this.#view!);
   }
 
-  #zoneAtCursor(): Shape | undefined {
+  #lightZone(): void {
     const place = this.#hover?.place ?? null;
-    return place === null ? undefined : this.#options.zones.at(place);
+    const id = place === null ? undefined : this.#options.zones.at(place)?.id;
+    if (id === undefined || id === this.#litZone) {
+      this.#light.turn(id === undefined ? 0 : 1);
+      return;
+    }
+    this.#litZone = id;
+    this.#light = new Fade(0, 1);
   }
 
   /** Reads the colours from the styles again. */
@@ -343,13 +356,21 @@ export class Drawing {
     if (this.#isRouteNew) renderer.setRoute(this.#route.x, this.#route.y);
     this.#isRouteNew = false;
     if (this.#zones !== this.#options.zones.sorted) this.#fillZones(renderer);
-    this.#litZone = this.#zoneAtCursor();
-    const litZone = this.#options.zones.sorted.findIndex((zone) => zone === this.#litZone);
-    const scene: Scene = { view: this.#view, width, height, pixelRatio, litZone };
+    this.#lightZone();
+    const scene: Scene = {
+      view: this.#view,
+      width,
+      height,
+      pixelRatio,
+      nowMs: performance.now(),
+      litZone: this.#options.zones.sorted.findIndex(({ id }) => id === this.#litZone),
+      light: this.#light.opacity,
+      routeOpacity: this.#routeFade.opacity,
+    };
     renderer.draw(scene);
-    if (this.#names === null) return;
-    codeLayer.draw(scene, this.#names.shownCodes, this.#isAtRest);
-    this.#hasCodes = this.#names.shownCodes.size > 0;
+    if (this.#names !== null) codeLayer.draw(scene, this.#names.shownCodes, this.#isAtRest);
+    this.#hasCodes = this.#names !== null && this.#names.shownCodes.size > 0;
+    this.#animate();
   }
 
   /** The codes have changed, and the view has not. They are a part of the picture, so it is drawn anew. */
@@ -363,19 +384,35 @@ export class Drawing {
     this.#renewHover();
   }
 
-  /** Draws the names over the present picture. A fade asks for the next frame, and a canvas without codes keeps its picture. */
+  /** Draws the names over the present picture. */
   #drawNames(): void {
     if (this.#names === null || this.#view === null || this.#surface === null) return;
     this.#names.follow(this.#view, this.#isAtRest);
     this.#nameLayer.draw(this.#view, this.#names.shown, this.#isAtRest);
-    if (!this.#names.isFading || this.#frameId !== 0) return;
+    this.#animate();
+  }
+
+  /** Whether the next step of a fade changes the picture on the canvas. */
+  get #isGroundFading(): boolean {
+    const areCodesFading = this.#names?.isFading === true && (this.#hasCodes || this.#names.shownCodes.size > 0);
+    return areCodesFading || !this.#routeFade.isOver || !this.#light.isOver || this.#options.zones.isFading;
+  }
+
+  /** Asks for a frame while something fades. */
+  #animate(): void {
+    if (this.#frameId !== 0 || !(this.#names?.isFading === true || this.#isGroundFading)) return;
     this.#frameId = requestAnimationFrame((nowMs) => {
       this.#frameId = 0;
+      const isGroundNew = this.#isGroundFading;
       this.#names?.step(nowMs);
+      this.#routeFade.step(nowMs);
+      this.#light.step(nowMs);
+      this.#options.zones.step(nowMs);
       this.#drawNames();
-      // A view that moves draws the codes in each of its frames.
-      if (!this.#hasMoved) this.#drawCodes();
+      // A view that moves is drawn in each of its own frames.
+      if (isGroundNew && !this.#hasMoved) this.#drawGround();
       this.#hasMoved = false;
+      this.#animate();
     });
   }
 }

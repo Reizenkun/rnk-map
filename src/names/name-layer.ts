@@ -30,6 +30,7 @@ function createName({ kind, lines, angle }: MapName): HTMLElement {
 }
 
 export class NameLayer {
+  readonly #host: HTMLElement;
   /** Holds the names. In a drag only this element moves. */
   readonly #sheet = document.createElement('div');
   readonly #layers = new Map<MapName, Layer>();
@@ -37,8 +38,8 @@ export class NameLayer {
   #view: View | null = null;
 
   constructor(host: HTMLElement) {
+    this.#host = host;
     this.#sheet.className = 'rnk-map-sheet';
-    host.append(this.#sheet);
   }
 
   /**
@@ -52,6 +53,8 @@ export class NameLayer {
       element.remove();
       this.#layers.delete(name);
     }
+    // The sheet comes with the first names.
+    if (this.#sheet.parentNode === null) this.#host.append(this.#sheet);
     const isDrag = !isAtRest && this.#view?.scaleX === view.scaleX && this.#view.scaleY === view.scaleY;
     if (this.#view === null || !isDrag) this.#view = view;
     const way = {
