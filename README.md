@@ -13,7 +13,7 @@ A vector map of the world of GTA V for FiveM. It is sharp at every zoom, finds r
 - **A layer for Leaflet.** If your phone or panel has a Leaflet map already, replace the tile layer and keep the rest of your code.
 - **Routes by road** with one-way streets, the next turn and a new route when the player leaves the old one.
 - **Postal codes** at the cursor or on the houses, a search for them, and functions that find the nearest one and the place of a code.
-- **The blips of your server** with the icons of the game, in groups that the player can hide. One line in a resource gives them their names, and exports add markers of your own.
+- **The blips of your server** with the icons of the game, in groups that the player can hide. One line in a resource gives them their names, and exports add markers and coloured zones of your own.
 - **Light and dark**, every colour is a CSS variable. Names in English and Russian, and one file adds a language.
 - One download of 2.3 MB. Nothing is drawn while the map stands still.
 
@@ -54,7 +54,7 @@ They are in `config.lua`.
 
 The map shows the blips of all your resources that the main map of the game shows, with the same icons and colours. A click on a blip sets the waypoint on it. The button under the search field opens a list of groups, and the player can hide each of them. `Config.Blips = false` turns the blips off.
 
-The icons come from the game itself. A blip whose icon is no picture there is a dot. The rectangles of `AddBlipForArea` are not shown.
+The icons come from the game itself. A blip whose icon is no picture there is a dot.
 
 ### The names of your blips
 
@@ -67,7 +67,7 @@ client_scripts {
 }
 ```
 
-It also tells the category of a blip and the radius of a circle. Without it, the map leaves the circles out.
+It also tells the category of a blip, and the size of the circles of `AddBlipForRadius` and of the rectangles of `AddBlipForArea` with their `SetBlipRotation`. The game tells this size to nobody else, so without the line the map leaves these zones out. The map takes the opacity of a zone from `SetBlipAlpha`. If the script sets none, the streets stay visible under the zone.
 
 - `shared_script '@rnk-map/import.lua'` works too.
 - Scripts in JavaScript need `'@rnk-map/import.js'`. A resource with scripts in both languages needs both lines.
@@ -96,7 +96,6 @@ local function addToMap()
     exports['rnk-map']:SetMarker('bakery', {
         x = 215.0, y = -810.0, label = 'Bakery', sprite = 52, color = 2, category = 'Jobs'
     })
-    exports['rnk-map']:SetMarker('zone', { x = 120.0, y = -1940.0, radius = 150.0, color = '#ff8000' })
 end
 
 -- At the start of this resource, and again after a restart of the map, because it loses the markers then.
@@ -121,10 +120,41 @@ end)
 | `sprite`   | The number of a [blip icon](https://docs.fivem.net/docs/game-references/blips/).                                                                    |
 | `color`    | The number of a [blip colour](https://docs.fivem.net/docs/game-references/blips/#blip-colors), or a colour as in CSS.                               |
 | `icon`     | The address of your own picture in place of `sprite`: `https://cfx-nui-my-resource/web/icon.png`. The file must be in the `files` of your resource. |
-| `category` | The group: one of the names above, or your own. Without it, that of the icon, or `areas` for a circle.                                              |
-| `radius`   | Metres. A circle on the ground.                                                                                                                     |
+| `category` | The group: one of the names above, or your own. Without it, that of the icon.                                                                       |
 
-Without `sprite`, `icon` and `radius` the marker is a pin. `SetMarker` with the same name changes the marker, and `RemoveMarker('bakery')` removes it. Two resources can use the same name. The markers of a resource go when it stops.
+Without `sprite` and `icon` the marker is a pin. `SetMarker` with the same name changes the marker, and `RemoveMarker('bakery')` removes it. Two resources can use the same name. The markers of a resource go when it stops.
+
+### Zones of your own
+
+`SetZone` puts a coloured zone on the ground of this map: a circle, a box or any other shape.
+
+```lua
+-- A circle: its middle and its radius in metres
+exports['rnk-map']:SetZone('base', { x = 120.0, y = -1940.0, radius = 150.0, color = '#ff8000', label = 'Our base' })
+
+-- A box: its middle, its side from west to east, its side from south to north,
+-- and how far it is turned counter-clockwise in degrees
+exports['rnk-map']:SetZone('market', { x = 195.0, y = -930.0, width = 250.0, height = 190.0, heading = 70.0, color = 2 })
+
+-- Any other shape: its corners one after the other, as vectors or as { x, y }
+exports['rnk-map']:SetZone('turf', {
+    points = { vector2(-90.0, -1180.0), vector2(110.0, -1120.0), vector2(250.0, -1250.0), vector2(120.0, -1400.0) },
+    color = 46, opacity = 0.5, category = 'Gangs'
+})
+
+exports['rnk-map']:RemoveZone('market')
+```
+
+The other fields are the same for each shape, and you can leave them out:
+
+| Field      |                                                                                                           |
+| ---------- | --------------------------------------------------------------------------------------------------------- |
+| `label`    | The name at the cursor. Where zones lie over each other, it is that of the smallest one.                  |
+| `color`    | The number of a blip colour, or a colour as in CSS.                                                       |
+| `opacity`  | How much of the ground the zone covers, from 0 to 1. Without it, the streets stay visible under the zone. |
+| `category` | The group: one of the names above, or your own. Without it, `areas`.                                      |
+
+A click on a zone sets the waypoint on this place, as everywhere on the map. `SetZone` with the same name changes the zone. Set your zones where you set your markers: the map loses both when it restarts, and they go when your resource stops. A marker and a zone can have the same name.
 
 ## Use it in your own UI
 
