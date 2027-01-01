@@ -204,7 +204,7 @@ window.addEventListener('keydown', ({ key }) => {
 // Without the game ---------------------------------------------------------------------------------------------------------
 // In a normal browser the page opens by itself, so you can work on it: ?theme=light&language=ru&postals=always
 
-/** Some blips to work with: [icon, colour, label, x, y, category, radius]. */
+/** Some places to work with: [icon, colour, label, x, y, category, zone]. */
 const SAMPLES = [
   [52, 2, '24/7 Supermarket', 26, -1347, 'shops'],
   [52, 2, '24/7 Supermarket', 374, 326, 'shops'],
@@ -217,7 +217,26 @@ const SAMPLES = [
   [446, 47, 'Mechanic', -337, -137, 'vehicles'],
   [73, 47, 'Clothes Shop', 72, -1399, 'style'],
   [93, 27, 'Bahama Mamas', -1388, -586, 'leisure'],
-  [undefined, 1, undefined, 120, -1940, 'areas', 150],
+  [undefined, 1, undefined, -560, -930, 'areas', { radius: 150 }],
+  [undefined, 2, 'Safe Zone', 195, -930, 'areas', { width: 250, height: 190, heading: 70 }],
+  [
+    undefined,
+    46,
+    'Gang Turf',
+    80,
+    -1260,
+    'Gangs',
+    {
+      points: [
+        [-90, -1180],
+        [110, -1120],
+        [250, -1250],
+        [120, -1400],
+        [60, -1290],
+        [-70, -1360],
+      ],
+    },
+  ],
   [1, 0xff8000ff, 'Meeting', -160, -1000, 'other'],
 ];
 
@@ -239,8 +258,8 @@ else {
     clickSetsWaypoint: true,
     player: { x: 215, y: -810, z: 30, heading: 160 },
     waypoint: false,
-    blips: SAMPLES.map(([sprite, color, label, x, y, category, radius], i) => {
-      return { id: `blip:${i}`, sprite, color, label, x, y, category, radius };
+    blips: SAMPLES.map(([sprite, color, label, x, y, category, zone], i) => {
+      return { id: `blip:${i}`, sprite, color, label, x, y, category, zone };
     }),
     markers: [],
     changedPostals: [],

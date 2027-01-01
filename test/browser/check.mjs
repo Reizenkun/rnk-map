@@ -403,6 +403,80 @@ await check('the panel counts the places by category and hides them, also the ne
   await browser.run(() => localStorage.clear());
 });
 
+await check('the page shows the zones of the game and of other resources, and hides them by category', async () => {
+  const zone = (id, x, color, label, shape) => {
+    return { id, x, y: -1500, color, label, category: 'areas', zone: { ...shape, opacity: 1 } };
+  };
+  const zones = [
+    // A number of the game, a colour with its own opacity and a text of CSS.
+    zone('blip:2', -304, 1, 'Circle', { radius: 90 }),
+    zone('blip:3', 0, 0x0080ffff, undefined, { width: 300, height: 60, heading: 90 }),
+    zone('zone:jobs:a', 304, '#00ff00', 'Shape', {
+      points: [
+        [204, -1400],
+        [304, -1480],
+        [404, -1400],
+        [304, -1600],
+      ],
+    }),
+  ];
+  const places = [
+    [540, 360],
+    [640, 320],
+    [740, 370],
+  ];
+  const outside = [
+    [540, 325],
+    [680, 360],
+    [740, 345],
+  ];
+  const colours = [
+    [224, 50, 50],
+    [0, 128, 255],
+    [0, 255, 0],
+  ];
+  const look = async (shown) => {
+    await pause(150);
+    const found = await coloursAt([...places, ...outside]);
+    found.forEach((colour, i) => {
+      const isZone = i < 3 && shown[i];
+      const isNear = Math.max(...colour.map((value, k) => Math.abs(value - colours[i % 3][k]))) < 4;
+      assert.equal(isNear, isZone, `place ${i} is ${colour}`);
+    });
+  };
+  await openPage([{ ...SHOP, x: 900 }, ...zones], 1);
+  await browser.run(() =>
+    document.head.insertAdjacentHTML('beforeend', '<style>.rnk-map-names { display: none }</style>'),
+  );
+  await move(640, 20);
+  await look([true, true, true]);
+  assert.equal(await browser.run(() => document.getElementById('count').textContent), '4');
+  await move(740, 370);
+  assert.match(await browser.run(hoverText), /^Shape/);
+  await move(640, 320);
+  assert.doesNotMatch(await browser.run(hoverText), /undefined|null/);
+  writeFileSync(join(pictures, 'page-zones.png'), await browser.picture());
+
+  const turnAreas = () =>
+    browser.run(() => {
+      const rows = [...document.querySelectorAll('#categories label')];
+      rows.find(({ textContent }) => textContent.startsWith('Areas')).click();
+    });
+  await turnAreas();
+  await look([false, false, false]);
+  await turnAreas();
+  await look([true, true, true]);
+
+  // The game gives the number of a circle that is gone to a blip with an icon, and the other way round.
+  const send = (message) => browser.run((data) => window.postMessage(data), { action: 'markers', ...message });
+  await send({ set: [{ ...zones[1], id: 'blip:2', zone: undefined, sprite: 52 }], remove: ['zone:jobs:a'] });
+  await look([false, true, false]);
+  assert.equal(await browser.run(() => document.querySelectorAll('.rnk-map-marker').length), 2);
+  await send({ set: [zones[0], zones[2]], remove: ['blip:3'] });
+  await look([true, false, true]);
+  assert.equal(await browser.run(() => document.querySelectorAll('.rnk-map-marker').length), 1);
+});
+
 await check('the page of the resource tells client.lua that it listens, and asks again without an answer', async () => {
   await browser.goto(`${address}/`);
   const asked = await browser.run(async () => {
@@ -589,7 +663,10 @@ const nearColour = (colour, wanted, by = 2) =>
     `${colour} is not near ${wanted}`,
   );
 
-for (const theme of ['dark', 'light']) {
+for (const [theme, usual] of [
+  ['dark', 0.36],
+  ['light', 0.44],
+]) {
   await check(`a zone has its colour inside, none outside and no line around it, ${theme}`, async () => {
     const inside = Object.entries(INSIDE).flatMap(([id, places]) => places.map((place) => [id, place]));
     // Two pixels from the border, to both sides.
@@ -609,12 +686,37 @@ for (const theme of ['dark', 'light']) {
     writeFileSync(join(pictures, `zones-${theme}.png`), await browser.picture());
     wanted.forEach(([id], i) => {
       if (id === null) assert.deepEqual(after[i], before[i]);
-      else nearColour(after[i], mixed(before[i], ZONE_COLOURS[id], ZONES[id].opacity ?? 0.38));
+      else nearColour(after[i], mixed(before[i], ZONE_COLOURS[id], ZONES[id].opacity ?? usual));
     });
     await setZones({ circle: null, box: null, notched: null });
     assert.deepEqual(await coloursAt(places), before);
   });
 }
+
+await check('a white zone is grey on the light map, and the opacity of the theme can be another one', async () => {
+  const [inside, other] = [pixelOf([0, 0]), pixelOf([300, 0])];
+  for (const [theme, usual, wanted] of [
+    ['dark', 0.36, [255, 255, 255]],
+    ['light', 0.44, [0x8a, 0x90, 0x99]],
+  ]) {
+    await openBareMap({ theme });
+    await move(5, 5);
+    const [ground, ground2] = await coloursAt([inside, other]);
+    await setZones({
+      white: { ...at(0, 0), radius: 50 * METRES, color: '#ffffff' },
+      nearly: { ...at(300, 0), radius: 50 * METRES, color: '#ffffd0' },
+    });
+    const [white, nearly] = await coloursAt([inside, other]);
+    nearColour(white, mixed(ground, wanted, usual));
+    nearColour(nearly, mixed(ground2, [255, 255, 0xd0], usual));
+    await browser.run((same) => {
+      document.getElementById('map').style.setProperty('--rnk-map-zone-opacity', '0.9');
+      map.setTheme(same);
+    }, theme);
+    await pause(100);
+    nearColour((await coloursAt([inside]))[0], mixed(ground, wanted, 0.9));
+  }
+});
 
 await check('the border of a zone is smooth', async () => {
   await openBareMap();
@@ -658,15 +760,15 @@ await check('the zone that the cursor names gets stronger, and only this one', a
     nearColour(third, mixed(ground[2], ZONE_COLOURS.box, box));
     assert.deepEqual(last, ground[3]);
   };
-  await look(0.38, 0.38, 0.38);
+  await look(0.36, 0.36, 0.36);
   // The zone at the cursor has no name, so the circle around it has the word.
   await move(...pixelOf([-300, 0]));
-  await look(0.52, 0.38, 0.38);
+  await look(0.5, 0.36, 0.36);
   writeFileSync(join(pictures, 'zone-lit.png'), await browser.picture());
   await move(...pixelOf([-400, 0]));
-  await look(0.38, 0.52, 0.38);
+  await look(0.36, 0.5, 0.36);
   await move(...pixelOf([300, -55]));
-  await look(0.38, 0.38, 0.38);
+  await look(0.36, 0.36, 0.36);
   // A cursor that stays in its zone draws nothing, and a drag takes the light away.
   await move(...pixelOf([-400, 0]));
   const draws = await browser.run(() => seen.draws);
@@ -676,7 +778,7 @@ await check('the zone that the cursor names gets stronger, and only this one', a
   await browser.mouse('mousePressed', ...pixelOf([-401, 0]));
   await move(...pixelOf([-401, 1]), {});
   await pause(50);
-  await look(0.38, 0.38, 0.38);
+  await look(0.36, 0.36, 0.36);
   await browser.mouse('mouseReleased', ...pixelOf([-401, 1]), { buttons: 0 });
 });
 

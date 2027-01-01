@@ -17,13 +17,19 @@ function imageOf(address) {
   return image;
 }
 
-/** What `setMarker` of the library takes. */
-function markerOf({ x, y, label, icon, sprite, color, radius }) {
+const isZone = (place) => place.zone !== undefined;
+
+/** What `setMarker` of the library takes, or `setZone` for a zone. */
+function markerOf({ x, y, label, icon, sprite, color, zone }) {
+  const ownColour = color === undefined ? undefined : colourOf(color);
+  if (zone?.points !== undefined) {
+    return { ...zone, label, color: ownColour, points: zone.points.map(([east, north]) => ({ x: east, y: north })) };
+  }
+  if (zone !== undefined) return { ...zone, x, y, label, color: ownColour };
   let picture;
   if (icon !== undefined) picture = imageOf(icon);
   else if (sprite !== undefined) picture = createIcon(sprite, colourOf(color));
-  const ownColour = color === undefined ? undefined : colourOf(color);
-  return { x, y, label, labelMode: 'hover', icon: picture, color: ownColour, radius };
+  return { x, y, label, labelMode: 'hover', icon: picture, color: ownColour };
 }
 
 const isSameLook = (a, b) => ['label', 'icon', 'sprite', 'color'].every((key) => a[key] === b[key]);
@@ -39,6 +45,8 @@ export function createPlaces() {
   let shownRows = '';
 
   const isShown = ({ place }) => !hidden.has(place.category);
+  /** `null` as the marker takes the place off the map. */
+  const show = (place, marker) => (isZone(place) ? map.setZone(place.id, marker) : map.setMarker(place.id, marker));
 
   function rowOf(category, number) {
     const row = document.createElement('label');
@@ -71,21 +79,26 @@ export function createPlaces() {
     if (isOn) hidden.delete(category);
     else hidden.add(category);
     localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]));
-    for (const [name, entry] of places) {
-      if (entry.place.category === category) map.setMarker(name, isOn ? entry.marker : null);
+    for (const { place, marker } of places.values()) {
+      if (place.category === category) show(place, isOn ? marker : null);
     }
   }
 
   function set(place) {
-    const known = places.get(place.id);
+    let known = places.get(place.id);
+    // The game gives the number of a blip that is gone to a new one, so a marker can come in place of a zone.
+    if (known !== undefined && isZone(known.place) !== isZone(place)) {
+      show(known.place, null);
+      known = undefined;
+    }
     // A marker that only moves keeps its picture.
     const marker =
-      known !== undefined && isSameLook(known.place, place)
-        ? { ...known.marker, x: place.x, y: place.y, radius: place.radius }
+      known !== undefined && !isZone(place) && isSameLook(known.place, place)
+        ? { ...known.marker, x: place.x, y: place.y }
         : markerOf(place);
     const entry = { place, marker };
     places.set(place.id, entry);
-    map.setMarker(place.id, isShown(entry) ? marker : null);
+    show(place, isShown(entry) ? marker : null);
   }
 
   fold.addEventListener('click', () => {
@@ -106,8 +119,9 @@ export function createPlaces() {
     change({ set: changed = [], remove = [] }) {
       for (const place of Object.values(changed)) set(place);
       for (const name of Object.values(remove)) {
+        const known = places.get(name);
+        if (known !== undefined) show(known.place, null);
         places.delete(name);
-        map.setMarker(name, null);
       }
       showPanel();
     },

@@ -14,6 +14,12 @@ const LIST = `
     table.sort(texts)
     return table.concat(texts, '; ')
   end
+  function surface(m)
+    local z, points = m.zone, {}
+    for _, point in ipairs(z.points or {}) do points[#points + 1] = point[1] .. ',' .. point[2] end
+    return ('%s,%s r%s %sx%s/%s %s [%s]'):format(m.x, m.y, z.radius, z.width, z.height, z.heading, z.opacity,
+      table.concat(points, ' '))
+  end
 `;
 const SHOPS = `${LIST}
   Game.texts.BLIP_52 = 'Criminal Holdups'
@@ -47,6 +53,9 @@ const NATIVES = `
   function AddBlipForCoord(x, y) return add(1, 4, x, y) end
   function AddBlipForEntity() return add(1, 2, 0.0, 0.0) end
   function AddBlipForRadius(x, y) return add(9, 7, 0.0, 0.0) end
+  function AddBlipForArea(x, y) return add(5, 11, 1.0, 2.0) end
+  function SetBlipRotation() end
+  function SetBlipSquaredRotation() end
   function RemoveBlip(blip) Game.blips[blip] = nil return nil, 'removed', nil end
   function SetBlipScale(...) Game.calls[#Game.calls + 1] = select('#', ...) end
   function SetBlipCategory() end
@@ -153,13 +162,13 @@ test('markers and codes of other resources hold with the map closed, and two res
     Game.caller = 'jobs' Game.exports.SetMarker('a', { x = 1, y = 2, label = 'Job', sprite = 60, category = 'Jobs' })
     Game.exports.SetPostal('0101', 5, 6)
     Game.caller = 'shops' Game.exports.SetMarker('a', { x = 3, y = 4, color = '#fff' })
-    Game.exports.SetMarker('b', { x = 5, y = 6, radius = 50 })
+    Game.exports.SetZone('a', { x = 5, y = 6, radius = 50 })
     Game.exports.SetPostal('0101', 7, 8) Game.exports.RemovePostal(1000)
     Game.exports.Open()`);
   assert.equal(
     run("return list(Game.last('open').markers)"),
     'marker:jobs:a 60 1.0,2.0 nil Jobs Job; marker:shops:a nil 3.0,4.0 #fff other nil; ' +
-      'marker:shops:b nil 5.0,6.0 nil areas nil',
+      'zone:shops:a nil 5.0,6.0 nil areas nil',
   );
   const codes = `
     local texts = {}
@@ -171,11 +180,61 @@ test('markers and codes of other resources hold with the map closed, and two res
   run("Game.fire('onResourceStop', 'shops')");
   assert.equal(
     run("local gone = Game.last('markers').remove table.sort(gone) return table.concat(gone, ' ')"),
-    'marker:shops:a marker:shops:b',
+    'marker:shops:a zone:shops:a',
   );
   assert.equal(run(`local codes = Game.last('postals').postals ${codes}`), '1000 nil nil true; 0101 5.0 false nil');
   run("Game.caller = 'jobs' Game.exports.RemoveMarker('a')");
   assert.equal(run("return Game.last('markers').remove[1]"), 'marker:jobs:a');
+});
+
+test('a zone of another resource is a circle, a box or any shape, and its points can have each form', () => {
+  const run = start();
+  run(`${LIST} Game.caller = 'jobs' Game.exports.Open()
+    Game.exports.SetZone('a', { x = 1, y = 2, radius = 50, opacity = 0.5, category = 'Jobs', label = 'Job', color = 2 })`);
+  const last = "local m = Game.last('markers').set[1]";
+  assert.equal(
+    run(`${last} return list({ m }), surface(m)`),
+    ['zone:jobs:a nil 1.0,2.0 2 Jobs Job 1.0,2.0 r50 nilxnil/nil 0.5 []'].join(),
+  );
+  run("Game.exports.SetZone('a', { x = 1, y = 2, width = 20, height = 10 })");
+  assert.equal(run(`${last} return m.category, surface(m)`), 'areas 1.0,2.0 rnil 20x10/0.0 nil []');
+  run("Game.exports.SetZone('a', { x = 1, y = 2, width = 20, height = 10, heading = 45 })");
+  assert.equal(run(`${last} return surface(m)`), '1.0,2.0 rnil 20x10/45 nil []');
+  run(
+    "Game.exports.SetZone('a', { points = { { 0, 10 }, { x = 40, y = 10, z = 30 }, { x = 40, y = 50 }, { 20, 20 } } })",
+  );
+  assert.equal(
+    run(`${last} return surface(m)`),
+    '20.0,30.0 rnil nilxnil/nil nil [0.0,10.0 40.0,10.0 40.0,50.0 20.0,20.0]',
+  );
+  run("Game.exports.RemoveZone('a')");
+  assert.equal(run("return Game.last('markers').remove[1], #Markers.all()"), 'zone:jobs:a 0');
+});
+
+test('the import tells the size of the circles and the rectangles of the game, and a change of them is sent', () => {
+  const run = startWithImport();
+  run(`Game.texts.BLIP_9 = 'Radius'
+    circle = env.AddBlipForRadius({ x = 1.0 }, 150.0) Game.blips[circle].colour = -8388353
+    area = env.AddBlipForArea(1.0, 2.0, 3.0, 200.0, 60.0) Game.blips[area].alpha = 102
+    vector = env.AddBlipForArea({ x = 1.0 }, 20.0, 30.0) env.SetBlipRotation(vector, 330)
+    blip = vector ${named('STRING', 'Gang')}
+    icon = env.AddBlipForCoord(1.0, 2.0) env.SetBlipRotation(icon, 90)
+    Game.exports.Open() found = {}
+    for _, m in ipairs(Game.last('open').blips) do found[m.id] = m end`);
+  const look = (id) => run(`local m = found['blip:${id}'] return m.category, m.label, m.sprite, m.color, surface(m)`);
+  // A zone has no name of its icon.
+  assert.equal(look(201), 'areas nil nil -8388353 0.0,0.0 r150.0 nilxnil/nil nil []');
+  assert.equal(look(202), 'areas nil nil 0 1.0,2.0 rnil 200.0x60.0/0.0 0.4 []');
+  assert.equal(look(203), 'areas Gang nil 0 1.0,2.0 rnil 20.0x30.0/330 nil []');
+  assert.equal(run("return found['blip:204'].zone"), 'nil');
+
+  const change = (code) =>
+    run(`Game.messages = {} ${code} Game.pass(1500)
+    local m, count = Game.last('markers') return count, #m.set, m.set[1].id, surface(m.set[1])`);
+  assert.equal(change('env.SetBlipRotation(area, 45)'), '1 1 blip:202 1.0,2.0 rnil 200.0x60.0/45 0.4 []');
+  assert.equal(change('env.SetBlipSquaredRotation(area, 12.5)'), '1 1 blip:202 1.0,2.0 rnil 200.0x60.0/12.5 0.4 []');
+  assert.equal(change('Game.blips[area].alpha = 51'), '1 1 blip:202 1.0,2.0 rnil 200.0x60.0/12.5 0.2 []');
+  assert.equal(change('env.SetBlipScale(circle, 80.0)'), '1 1 blip:201 0.0,0.0 r80.0 nilxnil/nil nil []');
 });
 
 test('a click on a marker of another resource tells its id and its resource, and one on a blip tells nothing', () => {
@@ -213,7 +272,7 @@ test('the import tells the names, the category and the radius, and the script do
     '3 nil removed nil',
   );
   run('env.SetBlipScale(circle, 80.0, nil) Game.pass(1500)');
-  assert.equal(run("return Game.calls[1], Game.last('markers').set[1].radius"), '3 80.0');
+  assert.equal(run("return Game.calls[1], Game.last('markers').set[1].zone.radius"), '3 80.0');
 });
 
 test('a new blip with the handle of an old one does not take its name', () => {
@@ -251,7 +310,7 @@ test('a fault of the import or of the map does not reach the script', () => {
 test('the import for JavaScript does the same', () => {
   const events = {};
   const told = [];
-  const alive = new Set([1, 2, 3]);
+  const alive = new Set([1, 2, 3, 4]);
   let last = 0;
   const game = {
     on: (name, handler) => (events[name] = handler),
@@ -267,6 +326,8 @@ test('the import for JavaScript does the same', () => {
     AddTextComponentString() {},
     AddTextComponentInteger() {},
     EndTextCommandSetBlipName() {},
+    AddBlipForArea: () => (last += 1),
+    SetBlipRotation() {},
     SetBlipScale() {},
     SetBlipCategory() {
       return this;
@@ -282,13 +343,17 @@ test('the import for JavaScript does the same', () => {
   const circle = game.AddBlipForRadius(1, 2, 3, 150);
   game.SetBlipScale(circle, 80);
   game.AddBlipForRadius(1, 2, 3, 150);
+  game.SetBlipRotation(game.AddBlipForArea([1, 2, 3], 200, 60), 30);
+  game.SetBlipRotation(shop, 90);
   alive.delete(3);
   const self = {};
   assert.equal(game.SetBlipCategory.call(self, shop, 10), self);
   assert.deepEqual(told, []);
 
   events['rnk-map:askBlips']();
-  assert.deepEqual(told, [{ 1: { name: 'Shop LTD No. 7', category: 10 }, 2: { radius: 80 } }]);
+  assert.deepEqual(told, [
+    { 1: { name: 'Shop LTD No. 7', category: 10 }, 2: { radius: 80 }, 4: { size: [200, 60], heading: 30 } },
+  ]);
   assert.deepEqual(game.RemoveBlip(shop, 'more'), ['removed', shop, 'more']);
   assert.deepEqual(told[1], { 1: false });
   events['rnk-map:closed']();

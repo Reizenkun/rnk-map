@@ -5,7 +5,7 @@
 --
 -- Nothing changes for the resource: each native does the same as before, also when rnk-map does not run.
 
--- { name = ..., category = ..., radius = ... } by the handle of the blip
+-- { name = ..., category = ..., radius = ..., size = { width, height }, heading = ... } by the handle of the blip
 local notes = {}
 local isMapOpen = false
 -- The name that the script writes now: { key = ..., parts = { ... } }
@@ -61,7 +61,7 @@ local function wrapText(name, textOf)
     end
 end
 
-for _, name in ipairs({ 'AddBlipForCoord', 'AddBlipForEntity', 'AddBlipForPickup', 'AddBlipForArea' }) do
+for _, name in ipairs({ 'AddBlipForCoord', 'AddBlipForEntity', 'AddBlipForPickup' }) do
     wrap(name, forget)
 end
 
@@ -70,6 +70,19 @@ wrap('AddBlipForRadius', function(blip, ...)
     -- The place can be one vector or three numbers, and the radius is the last value.
     note(blip, 'radius', (select(-1, ...)))
 end)
+
+wrap('AddBlipForArea', function(blip, ...)
+    forget(blip)
+    note(blip, 'size', { select(-2, ...) })
+end)
+
+for _, name in ipairs({ 'SetBlipRotation', 'SetBlipSquaredRotation' }) do
+    wrap(name, function(_, blip, rotation)
+        if notes[blip] and notes[blip].size then
+            note(blip, 'heading', rotation)
+        end
+    end)
+end
 
 -- The scale of a circle is its radius.
 wrap('SetBlipScale', function(_, blip, scale)

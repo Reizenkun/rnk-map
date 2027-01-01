@@ -1,12 +1,9 @@
--- The markers and the postal codes of other resources. They are kept here, so they are there each time the map opens, and
--- they go with the resource that set them.
+-- The markers, the zones and the postal codes of other resources. They are kept here, so they are there each time the map
+-- opens, and they go with the resource that set them.
 
 Markers = {}
 
--- The game gives this icon to its own circles.
-local CIRCLE_SPRITE = 9
-
--- By the name of the marker in the page: { owner = ..., id = ..., marker = ... }
+-- By the name of the marker or the zone in the page: { owner = ..., id = ..., marker = ... }
 local markers = {}
 -- Every change of a code in the order of the calls: { owner = ..., code = ..., x = ..., y = ... }. Without x the code is gone.
 local postals = {}
@@ -43,6 +40,33 @@ local function changePostal(owner, code, x, y)
     send({ action = 'postals', postals = { stateOf(code) } })
 end
 
+-- kind: 'marker' or 'zone'
+local function setMarker(kind, id, marker)
+    local owner = GetInvokingResource()
+    marker.id = ('%s:%s:%s'):format(kind, owner, id)
+    markers[marker.id] = { owner = owner, id = id, marker = marker }
+    send({ action = 'markers', set = { marker } })
+end
+
+local function removeMarker(kind, id)
+    local name = ('%s:%s:%s'):format(kind, GetInvokingResource(), id)
+    markers[name] = nil
+    send({ action = 'markers', remove = { name } })
+end
+
+-- The points as the page takes them, and the middle between the outer ones. A script gives a point as a vector, as
+-- { x = ..., y = ... } or as { x, y }.
+local function readPoints(points)
+    local list = {}
+    local west, south, east, north = math.huge, math.huge, -math.huge, -math.huge
+    for index, point in ipairs(points) do
+        local x, y = (point.x or point[1]) + 0.0, (point.y or point[2]) + 0.0
+        list[index] = { x, y }
+        west, south, east, north = math.min(west, x), math.min(south, y), math.max(east, x), math.max(north, y)
+    end
+    return list, (west + east) / 2, (south + north) / 2
+end
+
 -- For client.lua -------------------------------------------------------------
 
 function Markers.all()
@@ -75,31 +99,46 @@ end
 -- For other resources --------------------------------------------------------
 
 exports('SetMarker', function(id, marker)
-    local owner = GetInvokingResource()
-    local name = ('marker:%s:%s'):format(owner, id)
-    local entry = {
-        owner = owner,
-        id = id,
-        marker = {
-            id = name,
-            x = marker.x + 0.0,
-            y = marker.y + 0.0,
-            label = marker.label,
-            icon = marker.icon,
-            sprite = marker.sprite,
-            color = marker.color,
-            category = marker.category or CategoryOf(marker.sprite or marker.radius and CIRCLE_SPRITE),
-            radius = marker.radius
-        }
-    }
-    markers[name] = entry
-    send({ action = 'markers', set = { entry.marker } })
+    setMarker('marker', id, {
+        x = marker.x + 0.0,
+        y = marker.y + 0.0,
+        label = marker.label,
+        icon = marker.icon,
+        sprite = marker.sprite,
+        color = marker.color,
+        category = marker.category or CategoryOf(marker.sprite)
+    })
 end)
 
 exports('RemoveMarker', function(id)
-    local name = ('marker:%s:%s'):format(GetInvokingResource(), id)
-    markers[name] = nil
-    send({ action = 'markers', remove = { name } })
+    removeMarker('marker', id)
+end)
+
+-- A circle has a radius, a rectangle a width and a height, and any other shape its points.
+exports('SetZone', function(id, zone)
+    local points, x, y = nil, zone.x, zone.y
+    if zone.points then
+        points, x, y = readPoints(zone.points)
+    end
+    setMarker('zone', id, {
+        x = x + 0.0,
+        y = y + 0.0,
+        label = zone.label,
+        color = zone.color,
+        category = zone.category or 'areas',
+        zone = {
+            radius = zone.radius,
+            width = zone.width,
+            height = zone.height,
+            heading = zone.width and (zone.heading or 0.0),
+            points = points,
+            opacity = zone.opacity
+        }
+    })
+end)
+
+exports('RemoveZone', function(id)
+    removeMarker('zone', id)
 end)
 
 exports('SetPostal', function(code, x, y)

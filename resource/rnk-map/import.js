@@ -2,7 +2,7 @@
 //
 //   client_scripts { '@rnk-map/import.js', 'client.js' }
 (() => {
-  /** `{ name, category, radius }` by the handle of the blip. */
+  /** `{ name, category, radius, size: [width, height], heading }` by the handle of the blip. */
   const notes = new Map();
   let isMapOpen = false;
   /** The name that the script writes now: `{ key, parts }`. */
@@ -55,11 +55,20 @@
     };
   }
 
-  for (const name of ['AddBlipForCoord', 'AddBlipForEntity', 'AddBlipForPickup', 'AddBlipForArea']) wrap(name, forget);
+  for (const name of ['AddBlipForCoord', 'AddBlipForEntity', 'AddBlipForPickup']) wrap(name, forget);
   wrap('AddBlipForRadius', (blip, ...args) => {
     forget(blip);
     note(blip, 'radius', args[args.length - 1]);
   });
+  wrap('AddBlipForArea', (blip, ...args) => {
+    forget(blip);
+    note(blip, 'size', args.slice(-2));
+  });
+  for (const name of ['SetBlipRotation', 'SetBlipSquaredRotation']) {
+    wrap(name, (_, blip, rotation) => {
+      if (notes.get(blip)?.size !== undefined) note(blip, 'heading', rotation);
+    });
+  }
   // The scale of a circle is its radius.
   wrap('SetBlipScale', (_, blip, scale) => {
     if (notes.get(blip)?.radius !== undefined) note(blip, 'radius', scale);

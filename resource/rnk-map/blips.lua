@@ -1,4 +1,4 @@
--- Reads the blips of the game for the map, while it is open. No native tells the name, the category and the radius of a blip:
+-- Reads the blips of the game for the map, while it is open. No native tells the name, the category and the size of a blip:
 -- they come from the scripts that load import.lua or import.js.
 
 Blips = {}
@@ -12,9 +12,9 @@ local TYPE_COORDS, TYPE_RADIUS, TYPE_AREA = 4, 7, 11
 -- The values of SetBlipDisplay that show a blip on the main map
 local ON_MAIN_MAP = { [2] = true, [3] = true, [4] = true, [6] = true, [8] = true, [10] = true }
 
--- What the page shows: a marker for each handle
+-- What the page shows: a marker or a zone for each handle
 local shown = {}
--- What the imports tell: { name = ..., category = ..., radius = ... } for each handle
+-- What the imports tell: { name = ..., category = ..., radius = ..., size = { ..., ... }, heading = ... } for each handle
 local notes = {}
 local nextSprite = 0
 
@@ -24,8 +24,9 @@ local function clean(text)
     return text ~= '' and text ~= 'NULL' and text or nil
 end
 
+-- sprite: false for a zone, which shows no icon that could give it a name
 local function nameOf(blip, sprite)
-    return clean(notes[blip] and notes[blip].name) or clean(GetLabelText('BLIP_' .. sprite))
+    return clean(notes[blip] and notes[blip].name) or sprite and clean(GetLabelText('BLIP_' .. sprite)) or nil
 end
 
 local function categoryOf(blip, sprite)
@@ -37,16 +38,30 @@ local function categoryOf(blip, sprite)
     return number and number > 11 and clean(GetLabelText('BLIP_CAT_' .. number)) or CategoryOf(sprite)
 end
 
--- The marker of a blip, or nil when the main map does not show it.
+-- The circle or the rectangle of a blip for the page, or nil when no import has told its size. Only this function knows how
+-- the game counts: the first length of a rectangle runs from west to east, the second one from south to north, both from side
+-- to side, and a rotation is in degrees counter-clockwise.
+local function zoneOf(blip)
+    local note = notes[blip] or {}
+    local alpha = GetBlipAlpha(blip)
+    -- A script that sets no opacity gets that of the map: a full colour would hide the streets.
+    local opacity = alpha < 255 and alpha / 255 or nil
+    if note.size then
+        return { width = note.size[1], height = note.size[2], heading = note.heading or 0.0, opacity = opacity }
+    end
+    return note.radius and { radius = note.radius, opacity = opacity } or nil
+end
+
+-- The marker or the zone of a blip, or nil when the main map does not show it.
 local function read(blip, sprite)
     local kind = GetBlipInfoIdType(blip)
-    local radius = kind == TYPE_RADIUS and notes[blip] and notes[blip].radius or nil
+    local isZone = kind == TYPE_RADIUS or kind == TYPE_AREA
+    local zone = isZone and zoneOf(blip) or nil
     if not ON_MAIN_MAP[GetBlipInfoIdDisplay(blip)]
         or GetBlipAlpha(blip) == 0
         or blip == GetMainPlayerBlipId()
         or blip == GetNorthRadarBlip()
-        or kind == TYPE_AREA
-        or (kind == TYPE_RADIUS and not radius) then
+        or (isZone and not zone) then
         return nil
     end
     local coords = GetBlipInfoIdCoord(blip)
@@ -54,14 +69,25 @@ local function read(blip, sprite)
         id = 'blip:' .. blip,
         x = coords.x,
         y = coords.y,
-        label = nameOf(blip, sprite),
-        sprite = not radius and sprite or nil,
+        label = nameOf(blip, not isZone and sprite),
+        sprite = not isZone and sprite or nil,
         -- A colour of its own is 0xRRGGBBAA, and the native can give it as a negative number.
         color = GetBlipColour(blip) & 0xFFFFFFFF,
         category = categoryOf(blip, sprite),
-        radius = radius,
-        moves = kind ~= TYPE_COORDS and kind ~= TYPE_RADIUS
+        zone = zone,
+        moves = kind ~= TYPE_COORDS and not isZone
     }
+end
+
+local function isSameZone(a, b)
+    if not a or not b then
+        return a == b
+    end
+    return a.radius == b.radius
+        and a.width == b.width
+        and a.height == b.height
+        and a.heading == b.heading
+        and a.opacity == b.opacity
 end
 
 local function isSame(a, b)
@@ -71,7 +97,7 @@ local function isSame(a, b)
         and a.sprite == b.sprite
         and a.color == b.color
         and a.category == b.category
-        and a.radius == b.radius
+        and isSameZone(a.zone, b.zone)
 end
 
 local function show(blip, marker, set, remove)
