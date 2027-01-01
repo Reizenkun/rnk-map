@@ -53,6 +53,10 @@ const ROADS = roadFile(
     { from: 3, to: 4, lanes: [1, 1] },
   ],
   [['First St', 'Первая улица']],
+  [
+    [1, 10, 20],
+    [3, 30, 40],
+  ],
 );
 const NAMES = {
   version: 1,
@@ -138,6 +142,11 @@ test('the roads that are left out leave no gap in the lists', () => {
     ],
   );
   assert.deepEqual([...roads.shape], [0, 3, 5]);
+  const directions = [...roads.directions].map(([edge, ends]) => [edge, ...ends.map((end) => (end * 180) / Math.PI)]);
+  assert.deepEqual(
+    directions.map((numbers) => numbers.map(Math.round)),
+    [[1, 30, 40]],
+  );
   assert.deepEqual(
     [[...roads.pointX], [...roads.pointY]],
     [

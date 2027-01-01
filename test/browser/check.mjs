@@ -64,6 +64,8 @@ async function check(name, run, faults = []) {
   browser.faults.length = 0;
   try {
     await Promise.race([run(), pause(20_000).then(() => Promise.reject(new Error('no end after 20 seconds')))]);
+    // The browser names a file that it did not get a moment after the page knows it.
+    for (let i = 0; i < 40 && browser.faults.length < faults.length; i += 1) await pause(50);
     assert.equal(browser.faults.length, faults.length, browser.faults.join('\n'));
     for (const fault of faults)
       assert.ok(

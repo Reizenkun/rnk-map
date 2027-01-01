@@ -140,7 +140,7 @@ export class RoadNet {
 
   /** The length of an edge, then the directions and the seconds of its two arcs. */
   #measure(edge: number): void {
-    const { pointX, pointY, shape, flags } = this.file;
+    const { pointX, pointY, shape, flags, directions } = this.file;
     let length = 0;
     for (let i = shape[edge] + 1; i < shape[edge + 1]; i += 1) {
       length += Math.hypot(pointX[i] - pointX[i - 1], pointY[i] - pointY[i - 1]);
@@ -150,8 +150,10 @@ export class RoadNet {
 
     length = this.#lengths[edge];
     const over = Math.min(DIRECTION_OVER_M, length);
-    const atFirst = directionOf(this.placeAt(edge, 0), this.placeAt(edge, over));
-    const atSecond = directionOf(this.placeAt(edge, length - over), this.placeAt(edge, length));
+    const [atFirst, atSecond] = directions.get(edge) ?? [
+      directionOf(this.placeAt(edge, 0), this.placeAt(edge, over)),
+      directionOf(this.placeAt(edge, length - over), this.placeAt(edge, length)),
+    ];
     const [forth, back] = [2 * edge, 2 * edge + 1];
     this.#startDirections[forth] = atFirst;
     this.#endDirections[forth] = atSecond;

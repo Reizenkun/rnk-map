@@ -17,7 +17,7 @@ test('the line loses the waves of the road nodes and keeps its ends and its corn
   const x = [...Array.from({ length: 41 }, (_, i) => i * 10), 400, 400];
   const y = [...Array.from({ length: 41 }, (_, i) => (i % 8 < 4 ? 2 : -2)), 200, 400];
   const at = x.map((_, i) => (i <= 40 ? i * 10 : 400 + y[i]));
-  const line = lineOf({ x, y, at, length: 800 });
+  const line = lineOf({ arcs: [0], arcAt: [0], x, y, at, length: 800 }, [12]);
 
   assert.deepEqual([line.x[0], line.y[0], line.x.at(-1), line.y.at(-1), line.at.at(-1)], [0, 2, 400, 400, 800]);
   assert.ok(line.x.length < x.length / 2, `${line.x.length} points`);
@@ -28,6 +28,39 @@ test('the line loses the waves of the road nodes and keeps its ends and its corn
   assert.ok(middle.every((point) => Math.abs(point.y) < 1));
   // No point is far from the corner's two streets.
   assert.ok(line.x.every((value, i) => Math.abs(line.y[i]) < 5 || Math.abs(value - 400) < 5));
+});
+
+/** Waves of 4 m to both sides, 160 m long. */
+const waveAt = (metres: number): number => 4 * Math.sin((metres * Math.PI) / 80);
+const WAVES = Array.from({ length: 81 }, (_, i) => i * 10);
+const WAVY = { x: WAVES, y: WAVES.map(waveAt), at: WAVES, length: 800 };
+
+test('the line leaves the route only as far as its road has room', () => {
+  const mostOff = (width: number): number => {
+    const line = lineOf({ ...WAVY, arcs: [0], arcAt: [0] }, [width]);
+    return Math.max(...line.x.map((x, i) => Math.abs(line.y[i] - waveAt(x))));
+  };
+  assert.ok(mostOff(8) < 1, `${mostOff(8)} m on a narrow road`);
+  assert.ok(mostOff(20) > 2, `${mostOff(20)} m on a wide road`);
+  // The map draws no road here, so there is no edge to stay away from.
+  assert.equal(mostOff(0), mostOff(20));
+});
+
+test('a short narrow piece of a wide road makes no step in the line', () => {
+  const line = lineOf({ ...WAVY, arcs: [0, 2, 4], arcAt: [0, 200, 210] }, [20, 8, 20]);
+
+  const directions = line.x.slice(1).map((x, i) => Math.atan2(line.y[i + 1] - line.y[i], x - line.x[i]));
+  const most = Math.max(...directions.slice(1).map((direction, i) => Math.abs(direction - directions[i])));
+  assert.ok(most < 0.15, `a bend of ${most}`);
+});
+
+test('the line loses the hook of a lane that meets the other direction at a node', () => {
+  // The node is in the middle of the road, 4 m beside the lane.
+  const x = Array.from({ length: 41 }, (_, i) => i * 20);
+  const y = x.map((value) => (value === 400 ? 4 : 0));
+  const line = lineOf({ arcs: [0], arcAt: [0], x, y, at: x, length: 800 }, [5]);
+
+  assert.ok(Math.max(...line.y) < 2.2, `${Math.max(...line.y)} m`);
 });
 
 test('the guide knows the metres driven, also where a route passes one place twice', () => {
@@ -247,6 +280,42 @@ test('two turns at two crossings stay two, also when they follow at once', () =>
       ],
     );
   }
+});
+
+test('a lane that the drawing holds beside its road is a turn by the direction of the real lane', () => {
+  // On the map the lane to the south runs beside the road for its first 25 m. The real one leaves with 30 degrees.
+  const roadsWith = (directions: readonly (readonly [number, number, number])[]): ArrayBuffer =>
+    roadFile(
+      [
+        [0, 0, 0],
+        [200, 0, 0],
+        [400, 0, 0],
+        [260, -100, 0],
+      ],
+      [
+        { from: 0, to: 1, lanes: [1, 1] },
+        { from: 1, to: 2, lanes: [1, 1] },
+        {
+          from: 1,
+          to: 3,
+          lanes: [1, 0],
+          through: [
+            [225, -3],
+            [240, -20],
+          ],
+        },
+      ],
+      [],
+      directions,
+    );
+  const kindsWith = (file: ArrayBuffer): string[] => {
+    const graph = new RoadGraph(file);
+    const route = graph.route(graph.nearest({ x: 0, y: 0 }, 10)!, graph.nearest({ x: 260, y: -100 }, 10)!)!;
+    return turnsOf(graph.net, route).map((turn) => turn.kind);
+  };
+
+  assert.deepEqual(kindsWith(roadsWith([])), ['arrive']);
+  assert.deepEqual(kindsWith(roadsWith([[2, 330, 284]])), ['slight-right', 'arrive']);
 });
 
 test('a turn names the street behind the crossing, not a short piece in it and not a street behind the next turn', () => {
