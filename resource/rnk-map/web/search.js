@@ -2,8 +2,8 @@
 
 /** `choose` gets the code that the player takes, and `null` when the field is empty again. */
 export function createSearch(panel, choose) {
-  const ids = ['side', 'search', 'code', 'empty', 'fold', 'codes', 'nothing'];
-  const [side, form, field, empty, fold, list, nothing] = ids.map((id) => document.getElementById(id));
+  const ids = ['side', 'search', 'code', 'empty', 'fold', 'places', 'codes', 'nothing'];
+  const [side, form, field, empty, fold, places, list, nothing] = ids.map((id) => document.getElementById(id));
   let map = null;
   let texts = {};
   let hasCodes = false;
@@ -27,13 +27,22 @@ export function createSearch(panel, choose) {
     return row;
   }
 
+  /** A list that closes keeps its rows until it has gone. Only then it has a transition of `visibility`. */
+  async function waitForClosing() {
+    const closing = places.getAnimations().find(({ transitionProperty }) => transitionProperty === 'visibility');
+    await closing?.finished.catch(() => {});
+  }
+
   async function show() {
     const [shownMap, typed] = [map, field.value];
-    const codes = await codesFor(typed.trim());
     // The player typed on, or the map was closed.
-    if (map !== shownMap || field.value !== typed) return;
+    const isOld = () => map !== shownMap || field.value !== typed;
+    const codes = await codesFor(typed.trim());
+    if (isOld()) return;
     side.toggleAttribute('data-search', typed.trim() !== '');
     empty.hidden = typed === '';
+    await waitForClosing();
+    if (isOld()) return;
     list.replaceChildren(...codes.map(rowOf));
     panel.search(typed.trim());
   }

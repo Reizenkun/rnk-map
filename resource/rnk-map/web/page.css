@@ -35,8 +35,9 @@
   --corner-group: 12px;
   --corner-panel: 16px;
 
-  /* Movement: of what opens, and of what answers to the cursor */
+  /* Movement: of what opens, of what closes, and of what answers to the cursor */
   --opening: 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --closing: 160ms;
   --answer: 120ms ease-out;
 }
 
@@ -74,7 +75,8 @@ body {
     sans-serif;
 }
 
-[hidden],
+/* The card of the route stays laid out, so that it can go smoothly. */
+[hidden]:not(#card),
 #glyphs {
   display: none !important;
 }
@@ -339,12 +341,27 @@ button:focus-visible {
 }
 
 #card {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
-  flex: none;
   gap: 12px;
   align-items: center;
-  margin-top: auto;
   padding: 7px;
+  transition:
+    opacity var(--opening),
+    transform var(--opening);
+}
+
+#card[hidden] {
+  visibility: hidden;
+  transform: translateY(8px);
+  opacity: 0;
+  transition:
+    opacity var(--closing),
+    transform var(--closing),
+    visibility 0s var(--closing);
 }
 
 #card .tile {
@@ -387,28 +404,44 @@ button:focus-visible {
 
 /* The list ---------------------------------------------------------------------------------------------------------------- */
 
-/* The button opens it, and a search too, for as long as it lasts. The scroll bar is as wide as the margin on the left. */
+/*
+ * The button opens it, and a search too, for as long as it lasts. The scroll bar is as wide as the margin on the left.
+ * `--card` is the height of the card of the route with the gap above it, while there is one: the list ends over it.
+ */
 #places {
-  display: none;
+  position: relative;
   min-height: 0;
-  padding: 6px 0 6px 6px;
+  margin-bottom: var(--card, 0);
+  padding: 0 0 6px 6px;
   overflow-y: scroll;
   overscroll-behavior: contain;
   outline: none;
   scroll-padding: 44px 0 6px;
-  animation: open var(--opening);
+  visibility: hidden;
+  transform: translateY(-8px);
+  opacity: 0;
+  transition:
+    opacity var(--closing),
+    transform var(--closing),
+    visibility 0s var(--closing);
 }
 
 #side[data-open] #places,
 #side[data-search]:focus-within #places {
-  display: block;
+  visibility: visible;
+  transform: none;
+  opacity: 1;
+  transition:
+    margin var(--opening),
+    opacity var(--opening),
+    transform var(--opening);
 }
 
-@keyframes open {
-  from {
-    transform: translateY(-8px);
-    opacity: 0;
-  }
+/* The margin at the top goes up with the rows, so the row of a category that stays there covers them up to the edge. */
+#places::before {
+  display: block;
+  height: 6px;
+  content: '';
 }
 
 #places::-webkit-scrollbar {
@@ -429,15 +462,16 @@ button:focus-visible {
 /* Rows that belong together stand on a ground of their own: the types of a category, and what the search has found. */
 .types:not(:empty),
 #codes:not(:empty),
-#side[data-search] #categories:not(:empty) {
+#places[data-found] #categories:not(:empty) {
   padding: 2px 0;
   background: var(--ground-group);
   border-radius: var(--corner-group);
 }
 
 .types:not(:empty) {
+  box-sizing: border-box;
   margin-bottom: 6px;
-  animation: open var(--opening);
+  overflow: hidden;
 }
 
 #codes:not(:empty) + #categories:not(:empty) {
@@ -643,7 +677,8 @@ button:focus-visible {
   display: none;
 }
 
-#side[data-search] .note {
+.code .note,
+#places[data-found] .note {
   display: block;
 }
 
@@ -670,14 +705,16 @@ button:focus-visible {
 .steps {
   display: flex;
   flex: none;
+  gap: 6px;
   align-items: center;
+  margin-right: 4px;
 }
 
 .steps button {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 40px;
+  width: 28px;
+  height: 32px;
   border-radius: var(--corner-tile);
 }
 

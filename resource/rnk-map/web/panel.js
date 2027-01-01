@@ -9,6 +9,10 @@ const PEEKS = 5;
 /** At most this many types come out of a search: each row takes time, and one more letter finds the others. */
 const HITS = 50;
 const STEPS = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
+/** The types of a category that is closed, and how they come and go: as `--opening` in page.css. */
+const CLOSED = { height: '0px', padding: '0px', marginBottom: '0px', opacity: 0 };
+const SLIDE = { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+const isCalm = matchMedia('(prefers-reduced-motion: reduce)');
 
 const byId = (id) => document.getElementById(id);
 /** A copy of a `<template>` in index.html. */
@@ -42,10 +46,12 @@ function cornersOf({ x, y, zone }) {
 
 /** `getPlayer` answers where the player is. */
 export function createPanel(places, getPlayer) {
-  const [side, fold, all, list] = ['side', 'fold', 'all', 'categories'].map(byId);
+  const [side, fold, box, all, list] = ['side', 'fold', 'places', 'all', 'categories'].map(byId);
   /** The elements by the key of their type or category. They stay while the list changes. */
   const rows = new Map();
   const openCategories = new Set();
+  /** Those that open or close right now. Their rows are there until the end. */
+  const moving = new Set();
   let isOpen = false;
   let categories = [];
   let map = null;
@@ -138,7 +144,7 @@ export function createPanel(places, getPlayer) {
     showState(section.querySelector('.row'), types);
     showPeek(section.querySelector('.peek'), types);
     section.querySelector('.main').setAttribute('aria-expanded', isUnfolded);
-    fill(section.querySelector('.types'), isUnfolded ? types.map(typeRow) : []);
+    fill(section.querySelector('.types'), isUnfolded || moving.has(key) ? types.map(typeRow) : []);
     return section;
   }
 
@@ -163,17 +169,40 @@ export function createPanel(places, getPlayer) {
     fold.hidden = types.length === 0;
     fold.setAttribute('aria-expanded', isOpen);
     side.toggleAttribute('data-open', isOpen && types.length > 0);
+    box.toggleAttribute('data-found', wanted !== '');
     all.hidden = types.length === 0 || wanted !== '';
     showState(all, types);
     fill(list, wanted === '' ? categories.map(categoryRow) : find(wanted).map(typeRow));
   }
 
-  /** Opens or closes a category, and keeps it in view. */
+  /** Opens or closes a category: its types slide out of its row, or back under it. On their way they take no other click. */
   function unfold(key, isUnfolded) {
+    if (moving.has(key) || openCategories.has(key) === isUnfolded) return;
     if (isUnfolded) openCategories.add(key);
     else openCategories.delete(key);
+    moving.add(key);
     show();
-    rows.get(key).scrollIntoView({ block: 'nearest', behavior: isUnfolded ? 'smooth' : 'auto' });
+
+    // Only what is in view moves. The rows that have gone by under the row of the category stay there.
+    const section = rows.get(key);
+    const types = section.querySelector('.types');
+    const above = isUnfolded ? 0 : Math.max(0, box.scrollTop - section.offsetTop);
+    const scroll = box.scrollTop - above;
+    const open = { height: `${Math.min(types.offsetHeight - above, box.clientHeight)}px`, opacity: 1 };
+    const duration = isCalm.matches ? 0 : SLIDE.duration;
+    const slide = types.animate(isUnfolded ? [CLOSED, open] : [open, CLOSED], { ...SLIDE, duration });
+    types.scrollTop = above;
+    box.scrollTop = scroll;
+    void slide.finished.then(() => {
+      moving.delete(key);
+      show();
+    });
+    // A category that opens stays in view.
+    const follow = () => {
+      section.scrollIntoView({ block: 'nearest' });
+      if (moving.has(key)) requestAnimationFrame(follow);
+    };
+    if (isUnfolded) follow();
   }
 
   // From place to place ------------------------------------------------------------------------------------------------------
@@ -259,7 +288,7 @@ export function createPanel(places, getPlayer) {
     hasPlaces: () => categories.length > 0,
     /** Shows the types with this text, from the first one on. An empty text brings the categories back. */
     search(text) {
-      if (text !== wanted) byId('places').scrollTop = 0;
+      if (text !== wanted) box.scrollTop = 0;
       wanted = text;
       show();
     },

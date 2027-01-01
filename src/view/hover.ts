@@ -92,8 +92,10 @@ export class Hover {
   #draw(): void {
     const { place } = this;
     const { zone, plot } = place === null ? { zone: '', plot: '' } : this.#options.textsAt(place);
-    this.#label.hidden = zone === '' && plot === '';
-    if (this.#cursor === null || this.#label.hidden) return;
+    const isShown = zone !== '' || plot !== '';
+    this.#label.classList.toggle('rnk-map-hover-shown', isShown);
+    // A label that goes keeps its text and its place.
+    if (this.#cursor === null || !isShown) return;
     if (zone !== this.#texts.zone || plot !== this.#texts.plot) {
       this.#texts = { zone, plot };
       if (zone === '') this.#label.textContent = plot;

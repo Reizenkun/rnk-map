@@ -177,7 +177,7 @@
   color: var(--rnk-map-name-postal);
 }
 
-/* The label at the cursor has the colours of a name and of the light around it. */
+/* The labels at the cursor have the colours of a name and of the light around it. They come and go smoothly. */
 .rnk-map-hover,
 .rnk-map-label-on-hover .rnk-map-label {
   padding: 3px 8px;
@@ -189,6 +189,16 @@
   background: var(--rnk-map-name-halo);
   border-radius: 6px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  transition:
+    opacity 140ms ease-out,
+    visibility 0s;
+}
+
+.rnk-map-hover:not(.rnk-map-hover-shown),
+.rnk-map-label-on-hover:not(:hover) .rnk-map-label {
+  visibility: hidden;
+  opacity: 0;
+  transition-delay: 0s, 140ms;
 }
 
 .rnk-map-hover {
@@ -196,10 +206,6 @@
   top: 0;
   left: 0;
   will-change: transform;
-}
-
-.rnk-map-hover[hidden] {
-  display: none;
 }
 
 /* With the name of a zone: the name, and the postal code below it. */
@@ -286,13 +292,15 @@
   will-change: auto;
 }
 
-/* A label that comes under the cursor lies over the other markers, so it has a ground of its own. */
-.rnk-map-label-on-hover:hover {
-  z-index: 2;
+/* A label that comes under the cursor lies over the other markers until it has gone, so it has a ground of its own. */
+.rnk-map-label-on-hover {
+  z-index: 0;
+  transition: z-index 0s 140ms;
 }
 
-.rnk-map-label-on-hover:not(:hover) .rnk-map-label {
-  display: none;
+.rnk-map-label-on-hover:hover {
+  z-index: 2;
+  transition-delay: 0s;
 }
 
 .rnk-map-player {
@@ -303,7 +311,7 @@
 .rnk-map-player svg {
   fill: var(--rnk-map-player);
   stroke: #fff;
-  stroke-width: 3;
+  stroke-width: 2.5;
   stroke-linejoin: round;
   overflow: visible;
 }

@@ -150,10 +150,8 @@ async function pressKey(key, text) {
   await browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key });
 }
 
-const hoverText = () => {
-  const label = document.querySelector('.rnk-map-hover');
-  return label === null || label.hidden ? '' : label.innerText;
-};
+/** What the label at the cursor says. One that is on its way out says nothing. */
+const hoverText = () => document.querySelector('.rnk-map-hover-shown')?.innerText ?? '';
 
 const readData = (name) => browser.run(async (path) => (await fetch(path)).json(), `/dist/data/${name}`);
 
@@ -243,7 +241,7 @@ await check('the search takes a postal code, goes there and sets the waypoint', 
     'BODY',
     code,
   ]);
-  assert.equal(await browser.run(() => getComputedStyle(document.getElementById('places')).display), 'none');
+  await waitFor(() => getComputedStyle(document.getElementById('places')).visibility === 'hidden');
 
   // A row does the same. Then the field has no focus, so Escape closes the map.
   await click(200, 78);
@@ -372,6 +370,8 @@ await check('the icons are smaller when the map is far, and stay on their place'
 
 /** Clicks into the middle of the first element on the page that fits and whose text starts with `text`. */
 async function press(selector, text = '') {
+  // A row can still be on its way.
+  await waitFor(() => document.getAnimations().length === 0);
   const place = await browser.run(
     (one, start) => {
       const isIt = (element) => element.offsetParent !== null && element.textContent.trim().startsWith(start);
@@ -409,7 +409,7 @@ await check('a click on a blip sets the waypoint on it, and the card names it', 
 /** The rows of the list, each as its name, its number and whether its places show. An empty list: it is closed. */
 const rowsOfList = () =>
   [...document.querySelectorAll('#places .row')]
-    .filter((row) => row.offsetParent !== null)
+    .filter((row) => row.offsetParent !== null && getComputedStyle(row).visibility === 'visible')
     .map(
       (row) =>
         `${row.querySelector('.name').textContent} ${row.querySelector('.number').textContent} ${row.dataset.on}`,
@@ -586,7 +586,123 @@ await check('the arrow keys go through the list, open a category and go from pla
   await goesTo('blip:1 1/2 true');
   assert.equal(await after('ArrowUp'), 'Shops');
   await after('ArrowLeft');
+  await waitFor(() => document.querySelector('.type') === null);
   assert.equal((await browser.run(rowsOfList)).length, 3);
+});
+
+/** The different answers of `read`, frame by frame: while `act` runs, and for half a second after it. */
+async function film(read, act) {
+  await browser.run(`() => {
+    const seen = (window.film = []);
+    const look = () => {
+      const now = (${read})();
+      if (now !== seen.at(-1)) seen.push(now);
+      if (window.film === seen) requestAnimationFrame(look);
+    };
+    look();
+  }`);
+  await act();
+  await pause(500);
+  return browser.run(() => {
+    const seen = window.film;
+    window.film = null;
+    return seen;
+  });
+}
+
+/** Checks that something went from one number to another one in many small steps. */
+function isSmooth(seen, from, to) {
+  assert.deepEqual([seen[0], seen.at(-1)], [from, to]);
+  assert.ok(seen.length > 5, `only ${seen}`);
+}
+
+await check('the list, the card of the route and the names come and go smoothly', async () => {
+  await openPage([SHOP, SHOP_2, GUNS, GANG]);
+  const opacityOf = (selector) => `() => Number(getComputedStyle(document.querySelector('${selector}')).opacity)`;
+  isSmooth(await film(opacityOf('#places'), () => press('#fold')), 0, 1);
+  isSmooth(await film(opacityOf('#places'), () => press('#fold')), 1, 0);
+
+  // A search that ends keeps its rows until the list has gone.
+  const look = () => {
+    const { visibility } = getComputedStyle(document.getElementById('places'));
+    return `${visibility} ${document.querySelectorAll('#places .row:not([hidden])').length}`;
+  };
+  await click(200, 78);
+  await type('gu');
+  await waitFor(() => document.querySelectorAll('#categories .type').length === 1);
+  const rows = await film(look, () => pressKey('Escape'));
+  assert.equal(rows.at(-1), 'hidden 3');
+  assert.deepEqual(
+    rows.filter((one) => one.startsWith('visible')),
+    ['visible 1'],
+  );
+
+  // Another waypoint only changes the text of the card.
+  isSmooth(await film(opacityOf('#card'), () => click(900, 500)), 0, 1);
+  assert.deepEqual(await film(opacityOf('#card'), () => click(700, 250)), [1]);
+  isSmooth(await film(opacityOf('#card'), () => press('#clear')), 1, 0);
+
+  const name = opacityOf('[data-id="blip:1"] .rnk-map-label');
+  isSmooth(await film(name, () => move(740, 360)), 0, 1);
+  isSmooth(await film(name, () => move(900, 500)), 1, 0);
+  isSmooth(await film(opacityOf('.rnk-map-hover'), () => move(740, 360)), 1, 0);
+});
+
+await check('a category slides open and shut, and its row covers the list up to the top edge', async () => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ ...SHOP, id: `blip:${i}`, label: `Shop ${i}` }));
+  await openPage([...many, { ...SHOP_2, id: 'blip:30', label: 'Shop 1' }, GANG]);
+  await press('#fold');
+  const height = () => document.querySelector('.category [aria-label="Shops"]').closest('section').offsetHeight;
+  const turn = () => browser.run(() => document.querySelector('[aria-label="Shops"] + .main').click());
+  const count = () => document.querySelectorAll('.type').length;
+  const opened = await film(height, turn);
+  isSmooth(opened, 44, 44 + 30 * 48 + 4);
+  assert.equal(await browser.run(count), 30);
+
+  // Rows go by under the row of the category, and nothing of them comes out above it.
+  await browser.run(() => document.getElementById('places').scrollBy(0, 400));
+  const top = () => {
+    const { left, top: edge, width } = document.getElementById('places').getBoundingClientRect();
+    return document
+      .elementFromPoint(left + width / 2, edge + 2)
+      .closest('.category')
+      ?.querySelector('.name').textContent;
+  };
+  assert.equal(await browser.run(top), 'Shops');
+  // It closes from where the player has scrolled to: the first row that shows stays the same.
+  const first = () => {
+    const { left, top: edge } = document.getElementById('places').getBoundingClientRect();
+    return document
+      .elementFromPoint(left + 100, edge + 60)
+      ?.closest('.type')
+      ?.querySelector('.name').textContent;
+  };
+  const before = await browser.run(first);
+  await turn();
+  assert.equal(await browser.run(first), before);
+  await waitFor(() => document.querySelector('.type') === null);
+  assert.equal(await browser.run(height), 44);
+
+  // A double click opens it once.
+  await turn();
+  await turn();
+
+  // The buttons of the steps keep away from the number between them, and a long list from the card of the route.
+  await press('.type .main', 'Shop 1');
+  const room = await browser.run(() => {
+    const [back, number, next] = ['.back', '.at', '.next'].map((one) => {
+      return document.querySelector(`[data-steps] ${one}`).getBoundingClientRect();
+    });
+    return [number.left - back.right, next.left - number.right];
+  });
+  assert.ok(Math.min(...room) >= 4, `the buttons are ${room} pixels from the number`);
+  await click(900, 500);
+  await waitFor(() => !document.getElementById('card').hidden && document.getAnimations().length === 0);
+  const gap = await browser.run(() => {
+    const [list, card] = ['places', 'card'].map((id) => document.getElementById(id).getBoundingClientRect());
+    return card.top - list.bottom;
+  });
+  near(gap, 8, 0.5);
 });
 
 await check('the name of a place at the right edge of the map stands on the left of its picture', async () => {
@@ -794,7 +910,7 @@ await check('a label can come under the cursor only, in place of the postal code
   await browser.run(() => map.ready);
   const label = () => {
     const element = document.querySelector('.rnk-map-label');
-    return getComputedStyle(element).display === 'none' ? '' : element.textContent;
+    return getComputedStyle(element).visibility === 'hidden' ? '' : element.textContent;
   };
   await browser.run(() => map.setMarker('shop', { x: 0, y: -1500, label: 'Shop', labelMode: 'hover' }));
   await waitFor(() => document.querySelector('.rnk-map-hover'));
@@ -803,9 +919,10 @@ await check('a label can come under the cursor only, in place of the postal code
   assert.equal(await browser.run(label), '');
   await move(640, 340);
   assert.deepEqual([await browser.run(label), await browser.run(hoverText)], ['Shop', '']);
+  await pause(200);
   writeFileSync(join(pictures, 'label.png'), await browser.picture());
   await move(700, 340);
-  assert.equal(await browser.run(label), '');
+  await waitFor(`() => (${label})() === ''`);
   assert.notEqual(await browser.run(hoverText), '');
   // A marker without a name has nothing to show in place of the code.
   for (const name of ['', undefined]) {
@@ -1085,9 +1202,9 @@ await check(
     await setZones({ small: null });
     assert.equal(await browser.run(hoverText), 'Box');
     await browser.run(() => map.setView({ x: 0, y: -2500 }));
-    await waitFor(() => document.querySelector('.rnk-map-hover').hidden);
+    await waitFor(() => document.querySelector('.rnk-map-hover-shown') === null);
     await browser.run(() => map.setView({ x: 0, y: -1500 }));
-    await waitFor(() => !document.querySelector('.rnk-map-hover').hidden);
+    await waitFor(() => document.querySelector('.rnk-map-hover-shown'));
     await pause(700);
     await browser.run(() => map.setMarker('shop', { x: 0, y: -1500, label: 'Shop', labelMode: 'hover' }));
     await pause(100);
@@ -1504,7 +1621,7 @@ await check(
     await pause(900);
     assert.equal(await browser.run(hoverText), '');
     await move(640, 360);
-    await waitFor(() => document.querySelector('.rnk-map-hover')?.hidden === false);
+    await waitFor(() => document.querySelector('.rnk-map-hover-shown'));
     assert.match(await browser.run(hoverText), new RegExp(`^${code}, .+`));
     const nearest = await browser.run((point) => map.nearestPostal(point), { x: x + 3, y: y + 4 });
     assert.deepEqual([nearest.code, nearest.at, nearest.distance], [code, { x, y }, 5]);
@@ -1519,13 +1636,13 @@ await check(
     assert.equal(await browser.run(hoverText), '');
     await pause(150);
     await browser.mouse('mouseReleased', 650, 360, { buttons: 0 });
-    await waitFor(() => document.querySelector('.rnk-map-hover').hidden === false);
+    await waitFor(() => document.querySelector('.rnk-map-hover-shown'));
 
     // The map can also go away under a cursor that rests.
     await browser.run(() => map.setView({ x: -3900, y: 8300 }, 6));
-    await waitFor(() => document.querySelector('.rnk-map-hover').hidden);
+    await waitFor(() => document.querySelector('.rnk-map-hover-shown') === null);
     await browser.run((center) => map.setView(center, 6), { x, y });
-    await waitFor(() => !document.querySelector('.rnk-map-hover').hidden);
+    await waitFor(() => document.querySelector('.rnk-map-hover-shown'));
 
     await browser.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 600, y: 360 }] });
     await browser.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 640, y: 380 }] });
@@ -1561,7 +1678,7 @@ await check('a postal code of your own shows on the map and under the cursor, al
   assert.equal(await browser.run(hoverText), 'LS-1');
   // The label changes under a cursor that rests.
   await browser.run(() => map.setPostal('LS-1', null));
-  await waitFor(() => document.querySelector('.rnk-map-hover').hidden);
+  await waitFor(() => document.querySelector('.rnk-map-hover-shown') === null);
   assert.equal(await browser.run(() => map.findPostal('LS-1')), null);
 });
 
@@ -1592,12 +1709,9 @@ await check('the layer for Leaflet has the postal codes too, and no label over i
     return [middleOf(map), middleOf(map.querySelector('.leaflet-control-zoom-in'))];
   });
   // The page of the example has a map of its own.
-  const labelText = () => {
-    const label = leaflet.getContainer().querySelector('.rnk-map-hover');
-    return label.hidden ? '' : label.textContent;
-  };
+  const labelText = () => leaflet.getContainer().querySelector('.rnk-map-hover-shown')?.textContent ?? '';
   await move(...middle);
-  await waitFor(() => leaflet.getContainer().querySelector('.rnk-map-hover')?.hidden === false);
+  await waitFor(() => leaflet.getContainer().querySelector('.rnk-map-hover-shown'));
   assert.match(await browser.run(labelText), new RegExp(`^${code}, .+`));
   await move(...button);
   assert.equal(await browser.run(labelText), '');

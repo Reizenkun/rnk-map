@@ -129,13 +129,14 @@ function close() {
   map?.destroy();
   map = null;
   page.hidden = true;
-  card.hidden = true;
+  hideCard();
 }
 
 /** Shows the waypoint of the game with the way to it. `false` takes both away. */
 async function showWaypoint(place) {
   waypoint = place || null;
-  card.hidden = true;
+  // The way to another place only changes what the card says.
+  if (waypoint === null) hideCard();
   map.setMarker('waypoint', waypoint);
   const [shownMap, shownWaypoint] = [map, waypoint];
   // The map was closed or the waypoint changed while a file or the route was on its way.
@@ -190,11 +191,11 @@ function showPostal(found) {
 }
 
 function showProgress({ distance, duration, nextTurn, arrived }) {
+  if (arrived) return hideCard();
   const minutes = Math.max(1, Math.round(duration / 60));
   const rest = [lengthText(distance), `${minutes} ${texts.min}`, waypointName].filter(Boolean).join(', ');
   const isHere = nextTurn.distance < 5;
-  showCard(`turn-${nextTurn.kind}`, isHere ? '' : lengthText(nextTurn.distance), nextTurn.instruction, rest);
-  card.hidden = arrived;
+  return showCard(`turn-${nextTurn.kind}`, isHere ? '' : lengthText(nextTurn.distance), nextTurn.instruction, rest);
 }
 
 /** `picture`: the name of an icon in index.html. */
@@ -204,6 +205,13 @@ function showCard(picture, distance, turn, rest) {
   byId('turn').textContent = turn;
   byId('rest').textContent = rest;
   card.hidden = false;
+  // The list ends 8 pixels above it.
+  byId('side').style.setProperty('--card', `${card.offsetHeight + 8}px`);
+}
+
+function hideCard() {
+  card.hidden = true;
+  byId('side').style.removeProperty('--card');
 }
 
 function lengthText(metres) {
