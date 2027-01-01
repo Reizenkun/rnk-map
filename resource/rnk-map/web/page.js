@@ -99,7 +99,7 @@ let waypointName = '';
 let clickSetsWaypoint = true;
 
 function open(message) {
-  const { language, theme, postals, zoom } = message;
+  const { language, theme, postals, zoom, cayoPerico } = message;
   clear();
   ({ player, clickSetsWaypoint } = message);
   texts = TEXTS[language] ?? TEXTS.en;
@@ -110,7 +110,7 @@ function open(message) {
   page.hidden = false;
 
   hasPostals = postals === 'hover' || postals === 'always';
-  map = createMap(byId('map'), { language, theme, postals, center: player, zoom });
+  map = createMap(byId('map'), { language, theme, postals, cayoPerico, center: player, zoom });
   map.onFollowChange((isFollowing) => byId('follow').setAttribute('aria-pressed', isFollowing));
   map.onProgress(showProgress);
   panel.use(map, texts);
@@ -286,7 +286,8 @@ window.addEventListener('keydown', ({ key }) => {
 });
 
 // Without the game ---------------------------------------------------------------------------------------------------------
-// In a normal browser the page opens by itself, so you can work on it: ?theme=light&language=ru&postals=always
+// In a normal browser the page opens by itself, so you can work on it:
+// ?theme=light&language=ru&postals=always&cayoPerico=true
 
 /** Some places to work with: [icon, colour, label, x, y, category, zone]. */
 const SAMPLES = [
@@ -339,6 +340,7 @@ else {
     theme: query.get('theme') ?? 'dark',
     postals: query.get('postals') ?? 'hover',
     zoom: Number(query.get('zoom') ?? 4.5),
+    cayoPerico: query.get('cayoPerico') === 'true',
     clickSetsWaypoint: true,
     player: { x: 215, y: -810, z: 30, heading: 160 },
     waypoint: false,

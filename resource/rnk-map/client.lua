@@ -113,6 +113,7 @@ local function showPage()
         theme = Config.Theme,
         postals = Config.Postals,
         zoom = Config.Zoom,
+        cayoPerico = Config.CayoPerico,
         clickSetsWaypoint = Config.ClickSetsWaypoint,
         player = player,
         waypoint = waypoint or false,

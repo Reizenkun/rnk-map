@@ -20,6 +20,14 @@ test('the command opens the map with the player and closes it again', () => {
   );
 });
 
+test('the page hears whether the map shows Cayo Perico, and a config.lua without the setting leaves it out', () => {
+  const sent = (config) => {
+    const run = start({ config });
+    return run("Game.exports.Open() return Game.last('open').cayoPerico");
+  };
+  assert.deepEqual(['', 'Config.CayoPerico = true', 'Config.CayoPerico = nil'].map(sent), ['false', 'true', 'nil']);
+});
+
 test('the map does not open over the pause menu or over the page of another resource', () => {
   const run = start();
 

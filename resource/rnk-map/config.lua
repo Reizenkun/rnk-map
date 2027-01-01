@@ -20,8 +20,11 @@ Config.Theme = 'dark'
 -- them and near all of them. 'off': none, and the search finds places only.
 Config.Postals = 'hover'
 
--- The zoom when the map opens: 2 shows the island, 4 the centre of the city, 6 some streets
+-- The zoom when the map opens: 2 shows all of San Andreas, 4 the centre of the city, 6 some streets
 Config.Zoom = 4.5
+
+-- true: the map also shows the island Cayo Perico, with its roads and names. For servers that load the island.
+Config.CayoPerico = false
 
 -- A click on the map sets the waypoint of the game.
 Config.ClickSetsWaypoint = true
