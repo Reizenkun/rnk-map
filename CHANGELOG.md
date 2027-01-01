@@ -1,5 +1,14 @@
 # Changes
 
+## 1.3.0
+
+- Cayo Perico: `Config.CayoPerico = true` in `config.lua` puts the island on the map of the resource, with its beaches, woods, buildings, roads and names. Routes work on it. Without this line the map is as before.
+- Library: the option `cayoPerico` of `createMap` and of the layer for Leaflet does the same.
+
+If you keep your own `config.lua`, it works as it is, without the island. The new line is `Config.CayoPerico = false`.
+
+If you have a language file of your own, it needs six new names for the island: `npm run language -- <code>` adds them and keeps your translations. Without them these names are in English.
+
 ## 1.2.0
 
 - The map of the resource shows the blips of the game with their icons and colours. A click on one sets the waypoint on it.

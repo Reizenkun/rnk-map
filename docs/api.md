@@ -10,14 +10,15 @@ Every place is `{ x, y }` in metres of the game. `z` is optional. The type files
 
 ## Options
 
-| Option     | Default                              |                                                                      |
-| ---------- | ------------------------------------ | -------------------------------------------------------------------- |
-| `theme`    | `'dark'`                             | `'dark'` or `'light'`.                                               |
-| `language` | `'en'`                               | `'en'`, `'ru'` or the code of [your own language file](language.md). |
-| `center`   | the whole island                     | The place in the middle of the first view.                           |
-| `zoom`     | the whole island                     | The first zoom.                                                      |
-| `postals`  | `'off'`                              | The [postal codes](#postal-codes): `'off'`, `'hover'` or `'always'`. |
-| `dataUrl`  | the folder `data` beside the library | The address of the folder with the map files.                        |
+| Option       | Default                              |                                                                                                                                   |
+| ------------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `theme`      | `'dark'`                             | `'dark'` or `'light'`.                                                                                                            |
+| `language`   | `'en'`                               | `'en'`, `'ru'` or the code of [your own language file](language.md).                                                              |
+| `center`     | the whole world                      | The place in the middle of the first view.                                                                                        |
+| `zoom`       | the whole world                      | The first zoom.                                                                                                                   |
+| `postals`    | `'off'`                              | The [postal codes](#postal-codes): `'off'`, `'hover'` or `'always'`.                                                              |
+| `cayoPerico` | `false`                              | `true`: the island Cayo Perico is a part of the world, with its names and roads. It cannot change later: make a new map for that. |
+| `dataUrl`    | the folder `data` beside the library | The address of the folder with the map files.                                                                                     |
 
 ## Zoom
 
@@ -25,8 +26,8 @@ Each step shows half as much of the world. The zoom can be any number up to 7, f
 
 | Zoom | One pixel is | A map 1000 pixels wide shows |
 | ---- | ------------ | ---------------------------- |
-| 0    | 49 m         | more than the whole island   |
-| 2    | 12 m         | the whole island             |
+| 0    | 49 m         | more than the whole world    |
+| 2    | 12 m         | the whole world              |
 | 3    | 6 m          | the city                     |
 | 4    | 3 m          | the centre of the city       |
 | 5    | 1.5 m        | some blocks                  |
@@ -110,7 +111,7 @@ A small zone lies on a large one. The cursor names the smallest zone that has a 
 | `map.setRoute(route)`           | Shows a route that stays as it is. `null` removes it.                                                                                                                           |
 | `await map.navigateTo(target)`  | Leads the player to a place. The route gets shorter on the way, and a new one is found when the player leaves it. It needs a player, so call `setPlayer` first. `null` ends it. |
 
-`findRoute` and `navigateTo` answer a route, or `null` when no road leads there or when both places are at the same point of the road.
+`findRoute` and `navigateTo` answer a route, or `null` when no road leads there or when both places are at the same point of the road. No road leads from San Andreas to Cayo Perico.
 
 | Field of a route |                                               |
 | ---------------- | --------------------------------------------- |
@@ -140,7 +141,7 @@ In `nextTurn`, `at` is the place of the turn, `distance` the metres to it and `s
 
 `at` is the place of the code, `street` the nearest street in the language of the map, and `distance` the metres from the point to the code. `street` is empty when no street is within 200 m. Both functions work in each mode.
 
-`nearestPostal` answers a code also when it is far away, so look at `distance` when a place can lie in the sea or in the mountains.
+`nearestPostal` answers a code also when it is far away, so look at `distance` when a place can lie in the sea, in the mountains or on Cayo Perico, which has no codes.
 
 A code is a text, so `setPostal('LS-12', { x: 215, y: -810 })` is as good as a number. The change counts for this map only: for both modes, for `nearestPostal`, `findPostal` and `searchPostals`. The file stays as it is.
 
@@ -170,7 +171,9 @@ Each function returns another one that removes the handler.
 ```js
 import { createLeafletLayer } from 'https://cfx-nui-rnk-map/web/rnk-map-leaflet.js';
 
-const world = createLeafletLayer(L, { theme, language, postals, dataUrl }).addTo(map);
+const world = createLeafletLayer(L, { theme, language, postals, cayoPerico, dataUrl }).addTo(map);
 ```
 
 `L` is the Leaflet of your page, version 1.9. The layer is a normal layer of Leaflet with these additions: `ready`, `setTheme`, `setLanguage`, `setPostals`, `nearestPostal`, `findPostal`, `searchPostals`, `setPostal`, `setZone`, `findRoute` and `setRoute`. They do the same as above. When you add the layer again after you removed it, it has a new `ready`. Remove the layer, or call `map.remove()`, to give the video memory back.
+
+The view and its limits belong to your Leaflet map. To keep it at the world, set `maxBounds` to `[[-4000, -4000], [8400, 4500]]`, and with `cayoPerico` to `[[-6600, -4000], [8400, 6600]]`.

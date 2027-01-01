@@ -13,9 +13,10 @@ A vector map of the world of GTA V for FiveM. It is sharp at every zoom, finds r
 - **A layer for Leaflet.** If your phone or panel has a Leaflet map already, replace the tile layer and keep the rest of your code.
 - **Routes by road** with one-way streets, the next turn and a new route when the player leaves the old one.
 - **Postal codes** at the cursor or on the houses, a search for them, and functions that find the nearest one and the place of a code.
+- **Cayo Perico.** If your server loads the island, one line puts it on the map with its roads and names.
 - **The blips of your server** with the icons of the game, and a list of them: the player finds a type of places, goes to the nearest one or hides them. One line in a resource gives the blips their names, and exports add markers and coloured zones of your own.
 - **Light and dark**, every colour is a CSS variable. Names in English and Russian, and one file adds a language.
-- One download of 2.3 MB. Nothing is drawn while the map stands still.
+- One download of 2.4 MB. Nothing is drawn while the map stands still.
 
 ![The map of the resource with a route](images/route.jpg)
 
@@ -44,6 +45,7 @@ They are in `config.lua`.
 | `Language`          | `'en'`    | `'en'`, `'ru'` or [your own](docs/language.md).                                                                                                                                                  |
 | `Theme`             | `'dark'`  | `'dark'` or `'light'`.                                                                                                                                                                           |
 | `Zoom`              | `4.5`     | The zoom when the map opens.                                                                                                                                                                     |
+| `CayoPerico`        | `false`   | `true`: the map also shows the island [Cayo Perico](#cayo-perico).                                                                                                                               |
 | `Postals`           | `'hover'` | `'hover'`: the postal code and the street under the cursor. `'always'`: the codes stand on the map, far away some of them and near all of them. `'off'`: none, and the search finds places only. |
 | `ClickSetsWaypoint` | `true`    | A click sets the waypoint of the game.                                                                                                                                                           |
 | `Blips`             | `true`    | The map shows [the blips of the game](#blips-and-markers). `false`: none.                                                                                                                        |
@@ -385,10 +387,22 @@ The codes and their places come from the [postal code map of Virus_City](https:/
 What the routes do not know:
 
 - They follow the roads for cars. There are no footpaths, boats and planes.
-- They know the roads of the original game. A road, a gate or an island that your server added is not in them, and a road that you closed is still open for them.
+- They know the roads of the original game, and those of [Cayo Perico](#cayo-perico) when it is on the map. A road, a gate or an island that your server added is not in them, and a road that you closed is still open for them.
 - They start and end at the nearest road, up to 1000 m away.
 - The line of the game on the minimap can go another way.
 - The time is an estimate from the kind of road. It knows no traffic.
+
+## Cayo Perico
+
+The map can show the island at its place in the sea, with its roads and its names. Many servers do not load it, so the map leaves it out until you ask for it:
+
+- **The map of the resource:** `Config.CayoPerico = true` in `config.lua`.
+- **Your own page:** `createMap(element, { cayoPerico: true })`.
+- **The layer for Leaflet:** `createLeafletLayer(L, { cayoPerico: true })`.
+
+This changes the map only. The island in the game comes from another resource.
+
+Routes work on the island as in the city. No road crosses the sea, so no route leads from one land to the other. The island has no street names and no postal codes, but you can [add your own codes](#postal-codes).
 
 ## Colours and languages
 

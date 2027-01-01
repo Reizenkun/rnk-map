@@ -4,6 +4,8 @@ Three files hold the world: `ground.bin`, `roads.bin` and `labels.json`. They co
 
 All numbers are little-endian. All places are in metres of the game. The three files of the world have a version, and the library refuses another one.
 
+Both lands are in the same files: San Andreas and the island Cayo Perico. Nothing belongs to both, and no road joins them. The island is what lies in the box of `src/data/cayo-perico.ts`: a chunk by the middle of its box, a road by its first node, a name by its place. A map without the option `cayoPerico` leaves this part out while it reads. In each group and in each list the island comes last, so the chunks of San Andreas stay together: one draw call for each group.
+
 ## ground.bin
 
 The drawing as triangles and lines.
@@ -43,7 +45,7 @@ What each group is drawn with, and in which order, is in `src/ground/paint.ts`.
 
 The roads as a graph.
 
-The drawing of the game is up to 14 m beside the real road in some places. So the road nodes of the game are moved onto the roads that `ground.bin` draws, and the line of a route lies on its road. A road that the drawing does not show keeps its real place. The road nodes and one `ground.bin` always give the same bytes: for a new drawing the file is made again from the real places of the nodes, never from the moved ones.
+The drawing of the game is up to 14 m beside the real road in some places. So the road nodes of the game are moved onto the roads that `ground.bin` draws, and the line of a route lies on its road. A road that the drawing does not show keeps its real place. The road nodes and one `ground.bin` always give the same bytes: for a new drawing the file is made again from the real places of the nodes, never from the moved ones. On Cayo Perico the roads are drawn along their nodes, so nothing is moved there.
 
 | Bytes   |                                                                 |
 | ------- | --------------------------------------------------------------- |
@@ -60,16 +62,16 @@ Nodes and edges are whole numbers of variable length: seven bits in a byte, the 
 - A node is a crossing or the end of a road: x and y in steps of 0.1 m and the height in steps of 0.5 m, each as the signed difference to the node before.
 - An edge is the road between two nodes:
 
-|          |                                                                                                                                            |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| unsigned | The first node, as the difference to that of the edge before                                                                               |
-| signed   | The second node, as the difference to the first one                                                                                        |
-| byte     | Bits 0 to 2: 0 motorway, 1 ramp, 2 main road, 3 street, 4 minor road, 5 track. 32: the navigation avoids the road. 64: no route reaches it |
-| byte     | The lanes from the first node to the second in the high four bits, the lanes back in the low four. 0 closes a direction                    |
-| byte     | The width of the drawn road in metres, 0 without one. Where a strip lies between the two directions, the width of its own side             |
-| unsigned | The name: 0 for none, or its place in the list plus 1                                                                                      |
-| unsigned | The count of points between the two nodes                                                                                                  |
-|          | The points: x and y in steps of 0.1 m, each as the signed difference to the point before                                                   |
+|          |                                                                                                                                                        |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| unsigned | The first node, as the difference to that of the edge before                                                                                           |
+| signed   | The second node, as the difference to the first one                                                                                                    |
+| byte     | Bits 0 to 2: 0 motorway, 1 ramp, 2 main road, 3 street, 4 minor road, 5 track. 32: the navigation avoids the road. 64: no route of its land reaches it |
+| byte     | The lanes from the first node to the second in the high four bits, the lanes back in the low four. 0 closes a direction                                |
+| byte     | The width of the drawn road in metres, 0 without one. Where a strip lies between the two directions, the width of its own side                         |
+| unsigned | The name: 0 for none, or its place in the list plus 1                                                                                                  |
+| unsigned | The count of points between the two nodes                                                                                                              |
+|          | The points: x and y in steps of 0.1 m, each as the signed difference to the point before                                                               |
 
 - A moved road can leave its crossing in another direction than the real one, and the turns of a route need the real one. So the count of these edges follows, unsigned, and then each of them. Without them the file ends here, as in the releases before 1.2.0.
 
