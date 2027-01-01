@@ -25,12 +25,11 @@ local function note(blip, field, value)
     tell(blip)
 end
 
--- The game gives the handle of a blip that is gone to a new one.
+-- The game gives the handle of a blip that is gone to a new one. The map hears of each new blip, because another resource can
+-- have told something about the old one.
 local function forget(blip)
-    if notes[blip] then
-        notes[blip] = nil
-        tell(blip)
-    end
+    notes[blip] = nil
+    tell(blip)
 end
 
 -- Calls `watch` with the first result and all arguments after the native. A fault in it does not reach the script.
@@ -96,7 +95,9 @@ wrap('SetBlipCategory', function(_, blip, category)
 end)
 
 wrap('RemoveBlip', function(_, blip)
-    forget(blip)
+    if notes[blip] then
+        forget(blip)
+    end
 end)
 
 wrap('BeginTextCommandSetBlipName', function(_, key)

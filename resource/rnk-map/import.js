@@ -19,9 +19,13 @@
     tell(blip);
   }
 
-  /** The game gives the handle of a blip that is gone to a new one. */
+  /**
+   * The game gives the handle of a blip that is gone to a new one. The map hears of each new blip, because another resource
+   * can have told something about the old one.
+   */
   function forget(blip) {
-    if (notes.delete(blip)) tell(blip);
+    notes.delete(blip);
+    tell(blip);
   }
 
   /** Calls `watch` with the result and all arguments after the native. A fault in it does not reach the script. */
@@ -74,7 +78,9 @@
     if (notes.get(blip)?.radius !== undefined) note(blip, 'radius', scale);
   });
   wrap('SetBlipCategory', (_, blip, category) => note(blip, 'category', category));
-  wrap('RemoveBlip', (_, blip) => forget(blip));
+  wrap('RemoveBlip', (_, blip) => {
+    if (notes.has(blip)) forget(blip);
+  });
 
   wrap('BeginTextCommandSetBlipName', (_, key) => {
     writing = { key, parts: [] };

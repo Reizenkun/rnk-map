@@ -35,20 +35,21 @@ const IMPORT = `
     assert(load(text, 'import', 't', env))()
   end
 `;
+const LOAD_IMPORT = `loadImport([==[${read('resource', 'rnk-map', 'import.lua')}]==])`;
 function startWithImport(options) {
   const run = start(options);
-  run(`${LIST} ${NATIVES} ${IMPORT} loadImport([==[${read('resource', 'rnk-map', 'import.lua')}]==])`);
+  run(`${LIST} ${NATIVES} ${IMPORT} ${LOAD_IMPORT}`);
   return run;
 }
 
 /** The natives that make and name blips. Each writes its call down, and gives results that nobody expects. */
 const NATIVES = `
   Game.calls = {}
-  local last = 200
+  Game.handle = 200 -- of the newest blip
   local function add(sprite, kind, x, y)
-    last = last + 1
-    Game.blips[last] = { sprite = sprite, type = kind, x = x, y = y }
-    return last
+    Game.handle = Game.handle + 1
+    Game.blips[Game.handle] = { sprite = sprite, type = kind, x = x, y = y }
+    return Game.handle
   end
   function AddBlipForCoord(x, y) return add(1, 4, x, y) end
   function AddBlipForEntity() return add(1, 2, 0.0, 0.0) end
@@ -275,12 +276,41 @@ test('the import tells the names, the category and the radius, and the script do
   assert.equal(run("return Game.calls[1], Game.last('markers').set[1].zone.radius"), '3 80.0');
 });
 
+test('what two resources tell about a blip goes together, whichever tells it last', () => {
+  const run = startWithImport();
+  run(`first = env ${LOAD_IMPORT}
+    area = first.AddBlipForArea(1.0, 2.0, 3.0, 200.0, 60.0)
+    blip = env.AddBlipForCoord(3.0, 4.0) ${named('STRING', 'Shop')}
+    Game.exports.Open()
+    env.SetBlipCategory(area, 10) first.SetBlipCategory(blip, 10) Game.messages = {} Game.pass(1500)`);
+  const look = (markers) =>
+    run(`local zone for _, m in ipairs(${markers}) do zone = m.zone and surface(m) or zone end
+      return list(${markers}), zone`);
+  const both =
+    'blip:201 nil 1.0,2.0 0 property nil; blip:202 1 3.0,4.0 0 property Shop 1.0,2.0 rnil 200.0x60.0/0.0 nil []';
+  assert.equal(look("Game.last('markers').set"), both);
+  run('Game.exports.Close() Game.exports.Open()');
+  assert.equal(look("Game.last('open').blips"), both);
+
+  // The end of a blip takes away what all of them have told.
+  run(`first.RemoveBlip(area) Game.blips[area] = { sprite = 1, x = 5.0, y = 6.0 } Game.messages = {} Game.pass(1500)`);
+  assert.equal(look("Game.last('markers').set"), 'blip:201 1 5.0,6.0 0 other nil nil');
+});
+
 test('a new blip with the handle of an old one does not take its name', () => {
   const run = startWithImport();
   run(`blip = env.AddBlipForCoord(1.0, 2.0) ${named('STRING', 'Old')} env.RemoveBlip(blip)
     Game.exports.Open() Game.exports.Close()
     Game.blips[201] = { sprite = 1, x = 1.0, y = 2.0 } Game.exports.Open()`);
   assert.equal(run("return Game.last('open').blips[1].label"), 'nil');
+});
+
+test('a new blip takes nothing that another resource has told about an old one with its handle', () => {
+  const run = startWithImport();
+  run(`blip = env.AddBlipForCoord(1.0, 2.0) ${named('STRING', 'Old')} Game.exports.Open()
+    ${LOAD_IMPORT} Game.blips[blip] = nil Game.handle = blip - 1 env.AddBlipForRadius({ x = 1.0 }, 50.0)
+    Game.messages = {} Game.pass(1500)`);
+  assert.equal(run("local m = Game.last('markers').set[1] return m.id, m.label, m.zone.radius"), 'blip:201 nil 50.0');
 });
 
 test('the import talks only while the map is open, and also when it starts then', () => {
@@ -292,9 +322,10 @@ test('the import talks only while the map is open, and also when it starts then'
   assert.equal(run("return told, Game.last('markers').set[1].label"), '1 Butcher');
   run(`Game.exports.Close() ${named('STRING', 'Baker')}`);
   assert.equal(run('return told'), '1');
-  run(`Game.exports.Open() told = 0 loadImport([==[${read('resource', 'rnk-map', 'import.lua')}]==])
+  run(`Game.exports.Open() told = 0 ${LOAD_IMPORT}
     blip = env.AddBlipForCoord(1.0, 2.0) ${named('STRING', 'Late')} Game.pass(1500)`);
-  assert.equal(run("return told, Game.last('markers').set[1].label"), '1 Late');
+  // The new blip, and its name.
+  assert.equal(run("return told, Game.last('markers').set[1].label"), '2 Late');
 });
 
 test('a fault of the import or of the map does not reach the script', () => {
@@ -303,7 +334,7 @@ test('a fault of the import or of the map does not reach the script', () => {
     blip = env.AddBlipForCoord(1.0, 2.0)
     env.SetBlipNameFromTextFile(blip, 'BANK') env.BeginTextCommandSetBlipName(nil) env.EndTextCommandSetBlipName(blip)
     Game.exports.IsOpen = nil
-    loadImport([==[${read('resource', 'rnk-map', 'import.lua')}]==])`);
+    ${LOAD_IMPORT}`);
   assert.equal(run('return env.AddBlipForCoord(3.0, 4.0)'), '202');
 });
 
@@ -356,9 +387,12 @@ test('the import for JavaScript does the same', () => {
   ]);
   assert.deepEqual(game.RemoveBlip(shop, 'more'), ['removed', shop, 'more']);
   assert.deepEqual(told[1], { 1: false });
+  // Another resource can have told something about the last blip with this handle.
+  assert.equal(game.AddBlipForCoord(1, 2), 5);
+  assert.deepEqual(told[2], { 5: false });
   events['rnk-map:closed']();
   game.RemoveBlip(circle);
-  assert.equal(told.length, 2);
+  assert.equal(told.length, 3);
   // A fault inside stays inside.
   game.GetLabelText = () => {
     throw new Error('no text');

@@ -156,10 +156,19 @@ function Blips.readNext()
     return set, remove
 end
 
--- JavaScript gives the handles as text. false: the script has removed the blip, or its number belongs to a new one.
+-- An import knows only what its own resource has said about a blip, so the fields of all of them go together. false: the
+-- script has removed the blip, or its number belongs to a new one. JavaScript gives the handles as text.
 AddEventHandler('rnk-map:blipNotes', function(told)
-    for blip, note in pairs(told) do
-        notes[tonumber(blip)] = note or nil
+    for handle, note in pairs(told) do
+        local blip = tonumber(handle)
+        if note then
+            notes[blip] = notes[blip] or {}
+            for field, value in pairs(note) do
+                notes[blip][field] = value
+            end
+        else
+            notes[blip] = nil
+        end
     end
 end)
 
