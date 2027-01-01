@@ -29,7 +29,8 @@ export async function planRoute(files: MapFiles, from: Player, to: Point): Promi
   const route = graph.route(start, end, from.heading);
   if (route === null) return null;
   const { length, seconds } = route;
-  return { line: lineOf(route), turns: turnsOf(graph.net, route), names: graph.net.file.names, length, seconds };
+  const { names, width } = graph.net.file;
+  return { line: lineOf(route, width), turns: turnsOf(graph.net, route), names, length, seconds };
 }
 
 /** The fastest route for a page, or `null` when no road leads there or both places are at one point of the road. */

@@ -7,10 +7,18 @@ import type { RoadRoute } from './road-graph.ts';
 
 /** The metres between two points of the calm line. */
 const STEP_M = 5;
-/** The surroundings of a point reach this far on each side, in metres. The waves are 60 to 100 m long. */
-const REACH_M = 90;
-/** The line never leaves the route by more than this: it stays on its road, and a corner stays a corner. */
+/** The mean over so many metres to each side takes out the hook of a lane that meets the other direction at a node. */
+const HOOK_M = 25;
+/** The mean over so many metres to each side then takes out the waves: they are 60 to 100 m long. */
+const WAVE_M = 90;
+/** Each mean moves the line by this much at most: a corner stays a corner. */
 const MOST_OFF_M = 2.5;
+/** The second one also keeps the line this far from the edge of the road: half of the width of the line on a near map. */
+const ROOM_M = 3.2;
+/** On a road that is too narrow for that, it moves the line by this much at most. */
+const LEAST_OFF_M = 0.5;
+/** Where the width changes, the limit changes over so many metres to each side: a step in it would be a step in the line. */
+const LIMIT_M = 50;
 /** A point goes when the line without it moves by less than this: under one pixel near the closest zoom. */
 const THIN_M = 0.5;
 
@@ -20,6 +28,8 @@ export interface Line {
   readonly y: readonly number[];
   readonly at: readonly number[];
 }
+
+type Places = readonly [x: readonly number[], y: readonly number[]];
 
 /** The values of a list at even steps along the route. */
 function resample(values: readonly number[], at: readonly number[], steps: number): number[] {
@@ -33,10 +43,10 @@ function resample(values: readonly number[], at: readonly number[], steps: numbe
   });
 }
 
-/** The mean around each value. A near value counts more. Towards both ends the reach shrinks, so the ends stay in place. */
-function average(values: readonly number[]): number[] {
+/** The mean around each value. A near value counts more. Towards both ends it reaches less far, so the ends stay in place. */
+function average(values: readonly number[], over: number): number[] {
   return values.map((_, i) => {
-    const reach = Math.min(Math.round(REACH_M / STEP_M), i, values.length - 1 - i);
+    const reach = Math.min(Math.round(over / STEP_M), i, values.length - 1 - i);
     let sum = 0;
     let weights = 0;
     for (let step = -reach; step <= reach; step += 1) {
@@ -49,10 +59,25 @@ function average(values: readonly number[]): number[] {
 }
 
 /** The values without their waves. An average alone cuts each curve short; the average of what it lost puts it back. */
-function calm(values: readonly number[]): number[] {
-  const once = average(values);
-  const lost = average(values.map((value, i) => value - once[i]));
+function calm(values: readonly number[], over: number): number[] {
+  const once = average(values, over);
+  const lost = average(
+    values.map((value, i) => value - once[i]),
+    over,
+  );
   return once.map((value, i) => value + lost[i]);
+}
+
+/** The places without their waves, each one at most so many metres from where it was. */
+function calmPlaces([x, y]: Places, over: number, most: readonly number[]): Places {
+  const [toX, toY] = [calm(x, over), calm(y, over)];
+  const shares = most.map((metres, i) =>
+    Math.min(1, metres / Math.max(1e-9, Math.hypot(toX[i] - x[i], toY[i] - y[i]))),
+  );
+  return [
+    x.map((value, i) => value + (toX[i] - value) * shares[i]),
+    y.map((value, i) => value + (toY[i] - value) * shares[i]),
+  ];
 }
 
 /** The places of the points that shape the line within `THIN_M`, both ends included (Douglas and Peucker). */
@@ -79,16 +104,28 @@ function shapingPlacesOf(x: readonly number[], y: readonly number[]): number[] {
   return [...kept].sort((a, b) => a - b);
 }
 
-export function lineOf(route: Pick<RoadRoute, 'x' | 'y' | 'at' | 'length'>): Line {
+/** The metres that the line may leave each place by, so that it stays on its road. */
+function limitsOf(
+  route: Pick<RoadRoute, 'arcs' | 'arcAt' | 'length'>,
+  widths: ArrayLike<number>,
+  steps: number,
+): number[] {
+  let arc = 0;
+  const limits = Array.from({ length: steps + 1 }, (_, place) => {
+    while (route.arcAt[arc + 1] <= (route.length * place) / steps) arc += 1;
+    const width = widths[route.arcs[arc] >> 1];
+    // A road that the map does not draw has no edge to stay away from.
+    return width === 0 ? MOST_OFF_M : Math.min(MOST_OFF_M, Math.max(LEAST_OFF_M, width / 2 - ROOM_M));
+  });
+  return average(limits, LIMIT_M);
+}
+
+/** `widths` are those of the edges in the road file. */
+export function lineOf(route: Omit<RoadRoute, 'seconds'>, widths: ArrayLike<number>): Line {
   const steps = Math.max(1, Math.round(route.length / STEP_M));
-  const [evenX, evenY] = [resample(route.x, route.at, steps), resample(route.y, route.at, steps)];
-  const [x, y] = [calm(evenX), calm(evenY)];
-  for (let i = 0; i <= steps; i += 1) {
-    const [dx, dy] = [x[i] - evenX[i], y[i] - evenY[i]];
-    const share = Math.min(1, MOST_OFF_M / Math.max(1e-9, Math.hypot(dx, dy)));
-    x[i] = evenX[i] + dx * share;
-    y[i] = evenY[i] + dy * share;
-  }
+  const even: Places = [resample(route.x, route.at, steps), resample(route.y, route.at, steps)];
+  const withoutHooks = calmPlaces(even, HOOK_M, Array<number>(steps + 1).fill(MOST_OFF_M));
+  const [x, y] = calmPlaces(withoutHooks, WAVE_M, limitsOf(route, widths, steps));
   const places = shapingPlacesOf(x, y);
   return {
     x: places.map((place) => x[place]),

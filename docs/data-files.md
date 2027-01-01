@@ -43,6 +43,8 @@ What each group is drawn with, and in which order, is in `src/ground/paint.ts`.
 
 The roads as a graph.
 
+The drawing of the game is up to 14 m beside the real road in some places. So the road nodes of the game are moved onto the roads that `ground.bin` draws, and the line of a route lies on its road. A road that the drawing does not show keeps its real place. The road nodes and one `ground.bin` always give the same bytes: for a new drawing the file is made again from the real places of the nodes, never from the moved ones.
+
 | Bytes   |                                                                 |
 | ------- | --------------------------------------------------------------- |
 | 4       | The letters `GTAR`                                              |
@@ -51,6 +53,7 @@ The roads as a graph.
 |         | The names: JSON, a list of `[English, Russian]`                 |
 |         | The nodes                                                       |
 |         | The edges                                                       |
+|         | The real directions of some edges                               |
 
 Nodes and edges are whole numbers of variable length: seven bits in a byte, the lowest first, and the high bit says that more follow. A signed number `n` is stored as `2n`, a negative one as `-2n - 1`.
 
@@ -63,10 +66,18 @@ Nodes and edges are whole numbers of variable length: seven bits in a byte, the 
 | signed   | The second node, as the difference to the first one                                                                                        |
 | byte     | Bits 0 to 2: 0 motorway, 1 ramp, 2 main road, 3 street, 4 minor road, 5 track. 32: the navigation avoids the road. 64: no route reaches it |
 | byte     | The lanes from the first node to the second in the high four bits, the lanes back in the low four. 0 closes a direction                    |
-| byte     | The width of the road                                                                                                                      |
+| byte     | The width of the drawn road in metres, 0 without one. Where a strip lies between the two directions, the width of its own side             |
 | unsigned | The name: 0 for none, or its place in the list plus 1                                                                                      |
 | unsigned | The count of points between the two nodes                                                                                                  |
 |          | The points: x and y in steps of 0.1 m, each as the signed difference to the point before                                                   |
+
+- A moved road can leave its crossing in another direction than the real one, and the turns of a route need the real one. So the count of these edges follows, unsigned, and then each of them. Without them the file ends here, as in the releases before 1.2.0.
+
+|          |                                                                                                          |
+| -------- | -------------------------------------------------------------------------------------------------------- |
+| unsigned | The edge, as the difference to the one before                                                            |
+| unsigned | The direction of the real road over its first 14 m, in steps of 0.1 degrees from east, counter-clockwise |
+| unsigned | The same over its last 14 m. Both directions lead from the first node to the second                      |
 
 ## labels.json
 

@@ -81,11 +81,12 @@ function unsigned(value: number): number[] {
 }
 const signed = (value: number): number[] => unsigned(value < 0 ? -value * 2 - 1 : value * 2);
 
-/** Nodes are `[x, y, z]` in metres. The roads must be sorted by their first node. */
+/** Nodes are `[x, y, z]` in metres. The roads must be sorted by their first node. `directions` are in degrees from east. */
 export function roadFile(
   nodes: readonly (readonly [x: number, y: number, z: number])[],
   roads: readonly TestRoad[],
   names: readonly (readonly [string, string])[] = [],
+  directions: readonly (readonly [road: number, atFirst: number, atSecond: number])[] = [],
 ): ArrayBuffer {
   const text = [...new TextEncoder().encode(JSON.stringify(names))];
   const units = nodes.map(([x, y, z]) => [x * 10, y * 10, z * 2]);
@@ -103,8 +104,17 @@ export function roadFile(
     const head = [...unsigned(from - (roads[i - 1]?.from ?? 0)), ...signed(to - from), flags, forth * 16 + back, width];
     return [...head, ...unsigned(street), ...unsigned(through.length), ...shape];
   });
+  const directionBytes = directions.flatMap(([road, ...ends], i) => [
+    ...unsigned(road - (directions[i - 1]?.[0] ?? 0)),
+    ...ends.flatMap((degrees) => unsigned(degrees * 10)),
+  ]);
+  const end = directions.length === 0 ? [] : [...unsigned(directions.length), ...directionBytes];
   const words = new Uint8Array(new Uint32Array([1, nodes.length, roads.length, text.length]).buffer);
-  return join([new TextEncoder().encode('GTAR'), words, Uint8Array.from([...text, ...nodeBytes, ...edgeBytes])]);
+  return join([
+    new TextEncoder().encode('GTAR'),
+    words,
+    Uint8Array.from([...text, ...nodeBytes, ...edgeBytes, ...end]),
+  ]);
 }
 
 /** An island with a city, a square of streets with names, and postal codes. For the check in the browser. */
