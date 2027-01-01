@@ -34,11 +34,45 @@ export interface Marker extends Point {
   label?: string;
   /** `hover`: the label is there only while the cursor is on the marker. Default: `always`. */
   labelMode?: 'always' | 'hover';
-  /** The colour of the default pin and of the circle, as in CSS. */
+  /** The colour of the default pin, as in CSS. */
   color?: string;
-  /** Metres. A circle on the ground around the place, in the colour of the marker. It comes in place of the default pin. */
-  radius?: number;
 }
+
+interface ZoneLook {
+  /** The name of the zone. It is shown at the cursor, as plain text. */
+  label?: string;
+  /** As in CSS. Default: the colour of the default pin. */
+  color?: string;
+  /** How much of the ground the surface covers, from 0 to 1. The edge is not transparent. Default: 0.28. */
+  opacity?: number;
+}
+
+export interface CircleZone extends ZoneLook {
+  /** The middle. */
+  x: number;
+  y: number;
+  /** Metres. */
+  radius: number;
+}
+
+export interface BoxZone extends ZoneLook {
+  /** The middle. */
+  x: number;
+  y: number;
+  /** Metres from side to side: the width from west to east, the height from south to north. */
+  width: number;
+  height: number;
+  /** Degrees counter-clockwise. Default: 0. */
+  heading?: number;
+}
+
+export interface ShapeZone extends ZoneLook {
+  /** The corners in their order, three at least. The sides must not cross each other. */
+  points: readonly Point[];
+}
+
+/** A coloured surface on the ground, over the roads and under the route and the names. */
+export type Zone = CircleZone | BoxZone | ShapeZone;
 
 export interface Player extends Point {
   /** Degrees counter-clockwise from north, as `GetEntityHeading` gives them. Without it the player is a dot. */
@@ -103,6 +137,8 @@ export interface MapView {
   fitBounds(points: readonly Point[]): void;
   /** Adds the marker, or changes the one with the same id. `null` removes it. */
   setMarker(id: string, marker: Marker | null): void;
+  /** Adds the zone, or changes the one with the same id. `null` removes it. A click on a zone is a click on the map. */
+  setZone(id: string, zone: Zone | null): void;
   /** Call it with each new position. The arrow glides from one to the next. `null` removes the player. */
   setPlayer(player: Player | null): void;
   /** Keeps the player in the middle, until the user drags the map. */

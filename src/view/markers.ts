@@ -13,8 +13,6 @@ const PLAYER =
 
 interface MarkerElement {
   readonly root: HTMLElement;
-  /** The circle of a marker with a radius. It lies under the names. */
-  readonly circle: HTMLElement | null;
   marker: Marker;
 }
 
@@ -38,18 +36,11 @@ function pinOf(color: string | undefined): SVGElement {
   return pin;
 }
 
-function circleOf(color: string | undefined): HTMLElement {
-  const circle = document.createElement('div');
-  circle.className = 'rnk-map-circle';
-  if (color !== undefined) circle.style.color = color;
-  return circle;
-}
-
-function fill(root: HTMLElement, { icon, label, labelMode, color, radius }: Marker): void {
+function fill(root: HTMLElement, { icon, label, labelMode, color }: Marker): void {
   const body = document.createElement('div');
   body.className = 'rnk-map-marker-body';
   if (icon !== undefined) body.append(typeof icon === 'string' ? imageOf(icon) : icon);
-  else if (radius === undefined) body.append(pinOf(color));
+  else body.append(pinOf(color));
   if (label !== undefined && label !== '') {
     const text = document.createElement('span');
     text.className = 'rnk-map-label';
@@ -60,21 +51,18 @@ function fill(root: HTMLElement, { icon, label, labelMode, color, radius }: Mark
   root.replaceChildren(body);
 }
 
-/** A marker that only moves or grows keeps its elements. */
+/** A marker that only moves keeps its elements. */
 function isSameLook(a: Marker, b: Marker): boolean {
-  const isSame = a.icon === b.icon && a.label === b.label && a.labelMode === b.labelMode && a.color === b.color;
-  return isSame && (a.radius === undefined) === (b.radius === undefined);
+  return a.icon === b.icon && a.label === b.label && a.labelMode === b.labelMode && a.color === b.color;
 }
 
 export class Markers {
   readonly #host: HTMLElement;
-  readonly #circles: HTMLElement;
   readonly #markers = new Map<string, MarkerElement>();
   readonly #player = document.createElement('div');
 
-  constructor(host: HTMLElement, circles: HTMLElement) {
+  constructor(host: HTMLElement) {
     this.#host = host;
-    this.#circles = circles;
     this.#player.className = 'rnk-map-player';
     this.#player.append(drawingOf(PLAYER));
   }
@@ -83,7 +71,6 @@ export class Markers {
     const known = this.#markers.get(id);
     if (marker === null) {
       known?.root.remove();
-      known?.circle?.remove();
       this.#markers.delete(id);
       return;
     }
@@ -95,9 +82,7 @@ export class Markers {
     root.className = 'rnk-map-marker';
     root.dataset.id = id;
     fill(root, marker);
-    known?.circle?.remove();
-    const circle = marker.radius === undefined ? null : circleOf(marker.color);
-    this.#markers.set(id, { root, circle, marker: { ...marker } });
+    this.#markers.set(id, { root, marker: { ...marker } });
   }
 
   /** The id of the marker that holds an element, or `null`. */
@@ -106,9 +91,8 @@ export class Markers {
   }
 
   place(view: View): void {
-    for (const { root, circle, marker } of this.#markers.values()) {
+    for (const { root, marker } of this.#markers.values()) {
       const { left, top } = toScreen(view, marker.x, marker.y);
-      if (circle !== null) this.#placeCircle(circle, left, top, marker.radius! * view.scaleX, view);
       const isNear =
         left > -MARGIN_PX && top > -MARGIN_PX && left < view.width + MARGIN_PX && top < view.height + MARGIN_PX;
       if (!isNear) root.remove();
@@ -118,19 +102,6 @@ export class Markers {
         if (root.parentNode === null) this.#host.append(root);
       }
     }
-  }
-
-  /** A circle stays while any part of it is in the view. */
-  #placeCircle(circle: HTMLElement, left: number, top: number, radiusPx: number, view: View): void {
-    const isSeen = left > -radiusPx && top > -radiusPx && left < view.width + radiusPx && top < view.height + radiusPx;
-    if (!isSeen) {
-      circle.remove();
-      return;
-    }
-    const size = `${2 * radiusPx}px`;
-    [circle.style.width, circle.style.height] = [size, size];
-    circle.style.transform = `translate(${left - radiusPx}px, ${top - radiusPx}px)`;
-    if (circle.parentNode === null) this.#circles.append(circle);
   }
 
   placePlayer(view: View, pose: Pose | null): void {

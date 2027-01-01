@@ -15,6 +15,7 @@ export class Hover {
   #cursor: { left: number; top: number } | null = null;
   #view: View;
   #width = 0;
+  #height = 0;
 
   /** The cursor counts over `box`, and the label comes into `host`. */
   constructor(box: HTMLElement, host: HTMLElement, view: View, textAt: (place: Point) => string) {
@@ -69,10 +70,11 @@ export class Hover {
     if (this.#label.textContent !== text) {
       this.#label.textContent = text;
       this.#width = this.#label.offsetWidth;
+      this.#height = this.#label.offsetHeight;
     }
     const { left, top } = this.#cursor;
     const x = left + OFF_PX + this.#width > this.#view.width ? left - OFF_PX - this.#width : left + OFF_PX;
-    const y = top + 3 * OFF_PX > this.#view.height ? top - 2.5 * OFF_PX : top + OFF_PX;
+    const y = top + OFF_PX + this.#height > this.#view.height ? top - OFF_PX - this.#height : top + OFF_PX;
     this.#label.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   }
 }

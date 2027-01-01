@@ -5,8 +5,9 @@
  * zooms and its `L.Transformation` are.
  */
 import type * as Leaflet from 'leaflet';
-import type { MapOptions, NearestPostal, Point, Postal, PostalMode, Route, Theme } from './api.ts';
+import type { MapOptions, NearestPostal, Point, Postal, PostalMode, Route, Theme, Zone } from './api.ts';
 import { filesOf } from './data/files.ts';
+import { Zones } from './ground/zones.ts';
 import { LanguageChoice } from './names/language.ts';
 import { PostalCodes } from './names/postals.ts';
 import { findRoute } from './routes/planner.ts';
@@ -33,6 +34,8 @@ export interface RnkMapLayer extends Leaflet.Layer {
   searchPostals(start: string): Promise<Postal[]>;
   /** Adds a code to this layer, moves or removes it, as `setPostal` of the map does. */
   setPostal(code: string | number, place?: Point | null): void;
+  /** Adds a coloured surface under the names of the map, changes or removes it, as `setZone` of the map does. */
+  setZone(id: string, zone: Zone | null): void;
   /** Shows a route under the names of the map. `null` removes it. */
   setRoute(route: Pick<Route, 'points'> | null): void;
 }
@@ -70,6 +73,7 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
     #theme: Theme = options.theme ?? 'dark';
     #postals: PostalMode = options.postals ?? 'off';
     readonly #codes = new PostalCodes(files, () => this.#language.current);
+    readonly #zones = new Zones();
     #line: { x: number[]; y: number[] } = { x: [], y: [] };
     #map: Leaflet.Map | null = null;
     #panes: HTMLElement[] = [];
@@ -114,6 +118,7 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
         files,
         postals: this.#postals,
         codes: this.#codes,
+        zones: this.#zones,
         // The language can be another one by the time when its file is there.
         language: this.#language.first.then(() => this.#language.current),
         onOpen: (error) => {
@@ -182,6 +187,14 @@ export function createLeafletLayer(L: typeof Leaflet, options: LayerOptions = {}
     setPostal(code: string | number, place?: Point | null): void {
       this.#codes.set(code, place);
       this.#drawing?.renewPostals();
+    }
+
+    setZone(id: string, zone: Zone | null): void {
+      this.#zones.set(id, zone);
+      // A zoom draws the zone with its next step. Without one, all zones that come now are in one picture.
+      if (this.#isZooming) return;
+      cancelAnimationFrame(this.#frameId);
+      this.#frameId = requestAnimationFrame(() => this.#place());
     }
 
     findRoute(from: Point, to: Point): Promise<Route | null> {

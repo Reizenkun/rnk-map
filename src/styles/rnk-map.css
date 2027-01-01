@@ -99,7 +99,6 @@
 }
 
 .rnk-map-ground,
-.rnk-map-circles,
 .rnk-map-names,
 .rnk-map-markers,
 .rnk-map-hovers {
@@ -189,6 +188,7 @@
   position: absolute;
   top: 0;
   left: 0;
+  white-space: pre;
   will-change: transform;
 }
 
@@ -259,24 +259,7 @@
   top: 50%;
 }
 
-/* The label of a circle without a picture. */
-.rnk-map-label:only-child {
-  transform: translate(-50%, -50%);
-}
-
-.rnk-map-circle {
-  position: absolute;
-  top: 0;
-  left: 0;
-  color: var(--rnk-map-pin);
-  pointer-events: none;
-  background: currentcolor;
-  border-radius: 50%;
-  opacity: 0.2;
-}
-
-/* All circles are one layer, and so are all pictures: to paint 300 of them again costs less than to move 300 layers. */
-.rnk-map-circles,
+/* All pictures are one layer: to paint 300 of them again costs less than to move 300 layers. */
 .rnk-map-markers {
   will-change: transform;
 }

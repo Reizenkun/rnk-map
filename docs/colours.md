@@ -35,6 +35,6 @@ To change a colour in one theme only:
 | `--rnk-map-name-halo`                                          | The edge around the letters, and the ground of the label at the cursor.  |
 | `--rnk-map-font`                                               | The font of the names.                                                   |
 | `--rnk-map-route`, `-route-edge`                               | The route.                                                               |
-| `--rnk-map-player`, `--rnk-map-pin`                            | The arrow of the player and the default pin.                             |
+| `--rnk-map-player`, `--rnk-map-pin`                            | The arrow of the player, and the default pin and zone.                   |
 
 The values of both themes are at the top of [rnk-map.css](../src/styles/rnk-map.css). For the full map of the resource, add your rule to `web/page.css`. The colours of its buttons and of the card are there too.

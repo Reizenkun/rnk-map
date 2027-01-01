@@ -45,16 +45,31 @@ out vec4 o_colour;
 void main() { o_colour = u_colour; }
 `;
 
+/** All zones in one call: each corner has the colour of its zone and the opacity of the surface. */
+export const ZONE_VERTEX = `${CAMERA}
+layout(location = 0) in vec2 a_place;
+layout(location = 1) in vec4 a_colour;
+layout(location = 2) in float a_opacity;
+out vec4 v_colour;
+void main() {
+  gl_Position = toClip(toPx(a_place));
+  v_colour = a_colour * a_opacity;
+}
+`;
+
 /**
  * One instance is one piece of a line, from a point of the buffer to the next one. It is drawn with round ends, so every
- * joint is round. A mark ends the line: no piece starts there.
+ * joint is round. A mark ends the line: no piece starts there. Only the edge of a zone has a colour of its own, all other
+ * lines have white there.
  */
 export const LINE_VERTEX = `${CAMERA}
 layout(location = 0) in vec2 a_from;
 layout(location = 1) in vec2 a_to;
 layout(location = 2) in vec2 a_look;
+layout(location = 3) in vec4 a_colour;
 uniform float u_leastPx;
 out vec2 v_place;
+flat out vec4 v_colour;
 flat out float v_length;
 flat out float v_half;
 void main() {
@@ -62,6 +77,7 @@ void main() {
     gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
     return;
   }
+  v_colour = a_colour;
   vec2 from = toPx(a_from);
   vec2 step = toPx(a_to) - from;
   v_length = length(step);
@@ -81,11 +97,12 @@ precision highp float;
 in vec2 v_place;
 flat in float v_length;
 flat in float v_half;
+flat in vec4 v_colour;
 uniform vec4 u_colour;
 out vec4 o_colour;
 void main() {
   float beyond = max(max(-v_place.x, v_place.x - v_length), 0.0);
   float far = length(vec2(beyond, v_place.y));
-  o_colour = u_colour * min(clamp(v_half + 0.5 - far, 0.0, 1.0), 2.0 * v_half);
+  o_colour = u_colour * v_colour * min(clamp(v_half + 0.5 - far, 0.0, 1.0), 2.0 * v_half);
 }
 `;

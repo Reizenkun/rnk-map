@@ -1,5 +1,5 @@
 /**
- * Draws the ground and the route with WebGL2. It draws one view when it is told, and nothing in between. After the
+ * Draws the ground, the zones and the route with WebGL2. It draws one view when it is told, and nothing in between. After the
  * constructor the mesh is only in the memory of the graphics card.
  */
 import { CORNER_BYTES, POINT_BYTES, type Chunk, type Group, type GroundMesh } from '../data/ground-file.ts';
@@ -7,11 +7,21 @@ import type { View } from '../view/view.ts';
 import type { Colour, Colours } from './colours.ts';
 import { BACKGROUND, RAMP, ROUTE_STEPS, lineShareAt, partsAt, type PaintStep } from './paint.ts';
 import { createProgram, type Program } from './program.ts';
-import { AREA_FRAGMENT, AREA_VERTEX, LINE_FRAGMENT, LINE_VERTEX, MESH_FRAGMENT, MESH_VERTEX } from './shaders.ts';
+import {
+  AREA_FRAGMENT,
+  AREA_VERTEX,
+  LINE_FRAGMENT,
+  LINE_VERTEX,
+  MESH_FRAGMENT,
+  MESH_VERTEX,
+  ZONE_VERTEX,
+} from './shaders.ts';
+import { ZONE_POINT_BYTES, type PackedZones } from './zones.ts';
 
 const INDEX_BYTES = 4;
 /** The widest line reaches this many metres past its points. */
 const LINE_REACH_M = 40;
+const ZONE_EDGE_PX = 2;
 /**
  * The samples of each pixel smooth the edges and take most of the video memory. A screen of small pixels hides the steps of
  * an edge, so it takes fewer, and so does a canvas with more pixels than a full HD screen.
@@ -62,11 +72,17 @@ export class Renderer {
   readonly #mesh: Program;
   readonly #areas: Program;
   readonly #lines: Program;
+  readonly #zones: Program;
   readonly #triangleArray: WebGLVertexArrayObject | null;
   readonly #lineArray: WebGLVertexArrayObject | null;
   readonly #lineBuffer: WebGLBuffer | null;
   readonly #routeBuffer: WebGLBuffer | null;
   #routePoints = 0;
+  readonly #zoneArray: WebGLVertexArrayObject | null;
+  readonly #zoneEdgeArray: WebGLVertexArrayObject | null;
+  readonly #zoneBuffer: WebGLBuffer | null;
+  #zonePoints = 0;
+  #zoneIndices = 0;
   #target: Target | null = null;
   #colours: Colours;
 
@@ -77,6 +93,7 @@ export class Renderer {
     this.#mesh = createProgram(gl, MESH_VERTEX, MESH_FRAGMENT);
     this.#areas = createProgram(gl, AREA_VERTEX, AREA_FRAGMENT);
     this.#lines = createProgram(gl, LINE_VERTEX, LINE_FRAGMENT);
+    this.#zones = createProgram(gl, ZONE_VERTEX, MESH_FRAGMENT);
 
     this.#triangleArray = gl.createVertexArray();
     gl.bindVertexArray(this.#triangleArray);
@@ -97,6 +114,29 @@ export class Renderer {
     }
     this.#lineBuffer = this.#fill(gl.ARRAY_BUFFER, mesh.points);
     this.#routeBuffer = gl.createBuffer();
+    // The roads and the route have no colour for each piece, so the program reads white there.
+    gl.vertexAttrib4f(3, 1, 1, 1, 1);
+
+    // One buffer holds the points of the zones: the corners of the surfaces are the points of the edges too.
+    this.#zoneBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.#zoneBuffer);
+    const read = (place: number, size: number, type: number, isShare: boolean, from: number): void => {
+      gl.enableVertexAttribArray(place);
+      gl.vertexAttribPointer(place, size, type, isShare, ZONE_POINT_BYTES, from);
+    };
+    this.#zoneArray = gl.createVertexArray();
+    gl.bindVertexArray(this.#zoneArray);
+    read(0, 2, gl.FLOAT, false, 0);
+    read(1, 4, gl.UNSIGNED_BYTE, true, 12);
+    read(2, 1, gl.UNSIGNED_BYTE, true, 10);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    this.#zoneEdgeArray = gl.createVertexArray();
+    gl.bindVertexArray(this.#zoneEdgeArray);
+    read(0, 2, gl.FLOAT, false, 0);
+    read(1, 2, gl.FLOAT, false, ZONE_POINT_BYTES);
+    read(2, 2, gl.UNSIGNED_BYTE, false, 8);
+    read(3, 4, gl.UNSIGNED_BYTE, true, 12);
+    for (let place = 0; place < 4; place += 1) gl.vertexAttribDivisor(place, 1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
@@ -115,6 +155,17 @@ export class Renderer {
     this.#routePoints = x.length;
   }
 
+  /** The zones, the lowest first. */
+  setZones({ points, indices }: PackedZones): void {
+    const gl = this.#gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.#zoneBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, points, gl.DYNAMIC_DRAW);
+    gl.bindVertexArray(this.#zoneArray);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.DYNAMIC_DRAW);
+    this.#zonePoints = points.length / ZONE_POINT_BYTES;
+    this.#zoneIndices = indices.length;
+  }
+
   draw(scene: Scene): void {
     const gl = this.#gl;
     const { view, width, height, pixelRatio } = scene;
@@ -124,7 +175,7 @@ export class Renderer {
     const [red, green, blue] = this.#colour(BACKGROUND);
     gl.clearColor(red, green, blue, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    for (const { program, at } of [this.#mesh, this.#areas, this.#lines]) {
+    for (const { program, at } of [this.#mesh, this.#areas, this.#lines, this.#zones]) {
       gl.useProgram(program);
       gl.uniform2f(at('u_centre'), view.x, view.y);
       gl.uniform2f(at('u_scale'), view.scaleX * pixelRatio, view.scaleY * pixelRatio);
@@ -145,6 +196,14 @@ export class Renderer {
       for (const step of steps) this.#drawStep(step, scene);
     }
     gl.disable(gl.SAMPLE_COVERAGE);
+    if (this.#zonePoints > 0) {
+      gl.useProgram(this.#zones.program);
+      gl.bindVertexArray(this.#zoneArray);
+      gl.drawElements(gl.TRIANGLES, this.#zoneIndices, gl.UNSIGNED_INT, 0);
+      this.#useLine([1, 1, 1, 1], 1, ZONE_EDGE_PX * pixelRatio);
+      gl.bindVertexArray(this.#zoneEdgeArray);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.#zonePoints - 1);
+    }
     if (this.#routePoints > 1) {
       for (const { colour, widthPx } of ROUTE_STEPS) {
         this.#useLine(this.#colour(colour), 1, widthPx * pixelRatio);

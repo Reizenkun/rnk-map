@@ -58,16 +58,49 @@ A marker has these fields:
 | `icon`      | The address of an image, or an element of your own. Its middle is on the place. Without an icon the marker is a pin. |
 | `label`     | A text under the marker. It is shown as plain text, never as HTML.                                                   |
 | `labelMode` | `'always'`, or `'hover'`: the label is there only while the cursor is on the marker. Default: `'always'`.            |
-| `color`     | The colour of the pin and of the circle, as in CSS.                                                                  |
-| `radius`    | Metres. A circle on the ground around the place, nearly transparent. It comes in place of the pin.                   |
-
-With a `radius` and an `icon` the marker has both. The circle does not feel the mouse: a click on it is a click on the map.
+| `color`     | The colour of the pin, as in CSS.                                                                                    |
 
 Give the same element as `icon` each time when a marker only moves. A new element makes the marker anew.
 
 The box of the map has the zoom as a whole number, rounded down, in `data-zoom`. So your CSS can make the icons smaller when the map is far: `.rnk-map-box[data-zoom='2'] .my-icon { width: 18px; }`. The layer for Leaflet does not have it.
 
 `heading` is in degrees as `GetEntityHeading` gives it: 0 is north, 90 is west. Without it the player is a dot. Give `z` too: it tells a bridge from the road below when a route starts.
+
+## Zones
+
+A zone is a coloured surface on the ground. It lies over the roads and under the route, the names and the markers.
+
+```js
+map.setZone('circle', { x: 120, y: -1940, radius: 150, color: '#ff8000', label: 'Grove Street' });
+map.setZone('box', { x: 215, y: -810, width: 120, height: 60, heading: 20, color: 'rgb(0, 160, 255)' });
+map.setZone('shape', {
+  points: [
+    { x: 0, y: 0 },
+    { x: 300, y: 0 },
+    { x: 0, y: 200 },
+  ],
+  opacity: 0.5,
+});
+map.setZone('box', null); // removes it
+```
+
+`setZone` with the same id changes the zone. Each zone has one of these forms:
+
+| Fields                                    |                                                                                                                                                                  |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `x`, `y`, `radius`                        | A circle in metres around its middle.                                                                                                                            |
+| `x`, `y`, `width`, `height` and `heading` | A box around its middle. The two lengths are metres from side to side, the width from west to east. `heading` turns it counter-clockwise in degrees. Default: 0. |
+| `points`                                  | Any shape: its corners in their order, three at least, in either direction. The sides must not cross each other, and a shape has no holes.                       |
+
+The other fields are optional:
+
+| Field     |                                                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------- |
+| `label`   | The name of the zone. It comes at the cursor, above the postal code.                                    |
+| `color`   | As in CSS. Default: the colour of the pin.                                                              |
+| `opacity` | How much of the ground the surface covers, from 0 to 1. The edge is never transparent. Default: `0.28`. |
+
+A small zone lies on a large one, and the cursor names the smallest zone that has a name. A marker with a name of its own goes first. A click on a zone is a click on the map.
 
 ## Routes
 
@@ -140,4 +173,4 @@ import { createLeafletLayer } from 'https://cfx-nui-rnk-map/web/rnk-map-leaflet.
 const world = createLeafletLayer(L, { theme, language, postals, dataUrl }).addTo(map);
 ```
 
-`L` is the Leaflet of your page, version 1.9. The layer is a normal layer of Leaflet with these additions: `ready`, `setTheme`, `setLanguage`, `setPostals`, `nearestPostal`, `findPostal`, `searchPostals`, `setPostal`, `findRoute` and `setRoute`. They do the same as above. When you add the layer again after you removed it, it has a new `ready`. Remove the layer, or call `map.remove()`, to give the video memory back.
+`L` is the Leaflet of your page, version 1.9. The layer is a normal layer of Leaflet with these additions: `ready`, `setTheme`, `setLanguage`, `setPostals`, `nearestPostal`, `findPostal`, `searchPostals`, `setPostal`, `setZone`, `findRoute` and `setRoute`. They do the same as above. When you add the layer again after you removed it, it has a new `ready`. Remove the layer, or call `map.remove()`, to give the video memory back.

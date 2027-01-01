@@ -1,13 +1,14 @@
 /**
- * The drawing of the world for one map: the canvas with the ground and the route, and the names over it. The canvas stands
+ * The drawing of the world for one map: the canvas with the ground, the zones and the route, and the names over it. The canvas stands
  * still in the page, and each view is drawn anew. Nothing runs while the view rests.
  */
 import type { MapFiles } from '../data/files.ts';
 import type { GroundMesh } from '../data/ground-file.ts';
 import type { Point, PostalMode } from '../api.ts';
 import type { NameData, PostalCode } from '../data/name-files.ts';
-import { readColours } from '../ground/colours.ts';
+import { parseColour, readColours } from '../ground/colours.ts';
 import { Renderer } from '../ground/renderer.ts';
+import { packZones, type Shape, type Zones } from '../ground/zones.ts';
 import { NameChoice, namesOf, postalNamesOf } from '../names/choice.ts';
 import type { Language } from '../names/language.ts';
 import { NameLayer } from '../names/name-layer.ts';
@@ -35,6 +36,7 @@ export interface DrawingOptions {
   readonly language: Promise<Language>;
   readonly postals: PostalMode;
   readonly codes: PostalCodes;
+  readonly zones: Zones;
   /** The first picture is there, or it cannot be drawn. After a lost context the same comes again. */
   onOpen(error: Error | null): void;
 }
@@ -55,6 +57,8 @@ export class Drawing {
   #surface: Surface | null = null;
   #route: Pick<Line, 'x' | 'y'> = { x: [], y: [] };
   #isRouteNew = false;
+  /** The zones that the graphics card has, `null` when it needs them anew. */
+  #zones: readonly Shape[] | null = null;
   /** The language of `setLanguage`, `null` before its first call. */
   #language: Language | null = null;
   #nameData: NameData | null = null;
@@ -63,6 +67,8 @@ export class Drawing {
   #codes = NO_CODES;
   /** The codes that stand on the map. */
   #writtenCodes = NO_CODES;
+  /** The code and the street at a place, while the codes are on `hover`. */
+  #plotAt: ((place: Point) => string) | null = null;
   #hover: Hover | null = null;
   #state: 'waiting' | 'reading' | 'open' | 'over' = 'waiting';
   #hasOpened = false;
@@ -89,11 +95,11 @@ export class Drawing {
     return this.#surface !== null;
   }
 
-  /** Draws a view at once, when it or the route is new. An empty box, as that of a hidden page, keeps the last picture. */
+  /** Draws a view at once, when it, the route or a zone is new. An empty box, as that of a hidden page, keeps the last picture. */
   place(view: View): void {
     if (view.width === 0 || view.height === 0) return;
     const isSame = this.#view !== null && isSameView(view, this.#view);
-    if (isSame && !this.#isRouteNew) return;
+    if (isSame && !this.#isRouteNew && this.#zones === this.#options.zones.sorted) return;
     if (!isSame) this.#view = view;
     if (this.#state === 'waiting') void this.#open();
     if (this.#surface === null) return;
@@ -144,29 +150,37 @@ export class Drawing {
 
   /** Needs the names. The files are read with the first use. */
   async #showPostals(): Promise<void> {
-    const { files, box, hover } = this.#options;
+    const { files } = this.#options;
     const mode = this.#postalMode;
     const codes = mode === 'off' ? NO_CODES : await this.#options.codes.list();
     const roads = mode === 'hover' ? await files.roads() : null;
     if (this.#isOver() || mode !== this.#postalMode) return;
     this.#codes = codes;
-    if (roads === null) {
-      this.#hover?.destroy();
-      this.#hover = null;
-    } else {
-      const textAt = (place: Point): string => plotText(this.#codes, roads, this.#language!, place);
-      this.#hover ??= new Hover(box, hover, this.#view!, textAt);
-      this.#hover.place(this.#view!);
-    }
+    this.#plotAt = roads && ((place) => plotText(this.#codes, roads, this.#language!, place));
+    this.#renewHover();
     const written = mode === 'always' ? codes : NO_CODES;
     if (written === this.#writtenCodes) return;
     this.#writtenCodes = written;
     this.setLanguage(this.#language!);
   }
 
+  /** The label at the cursor changes, or it is not there any more when nothing can write into it. */
+  #renewHover(): void {
+    const { box, hover, zones } = this.#options;
+    if (this.#plotAt === null && zones.sorted.length === 0) {
+      this.#hover?.destroy();
+      this.#hover = null;
+      return;
+    }
+    const textAt = (place: Point): string => [zones.labelAt(place), this.#plotAt?.(place)].filter(Boolean).join('\n');
+    this.#hover ??= new Hover(box, hover, this.#view!, textAt);
+    this.#hover.place(this.#view!);
+  }
+
   /** Reads the colours from the styles again. */
   repaint(): void {
     if (this.#surface === null) return;
+    this.#zones = null;
     this.#surface.renderer.setColours(readColours(this.#options.ground));
     this.#drawGround();
   }
@@ -188,6 +202,7 @@ export class Drawing {
       this.#surface = this.#createSurface(mesh);
       this.#state = 'open';
       this.#isRouteNew = true;
+      this.#zones = null;
       this.#drawGround();
       // After a lost context the names are still there.
       if (this.#nameData === null) {
@@ -286,7 +301,17 @@ export class Drawing {
     canvas.style.height = `${height / pixelRatio}px`;
     if (this.#isRouteNew) renderer.setRoute(this.#route.x, this.#route.y);
     this.#isRouteNew = false;
+    if (this.#zones !== this.#options.zones.sorted) this.#fillZones(renderer);
     renderer.draw({ view: this.#view, width, height, pixelRatio });
+  }
+
+  #fillZones(renderer: Renderer): void {
+    const { ground, zones } = this.#options;
+    const pin = getComputedStyle(ground).getPropertyValue('--rnk-map-pin').trim();
+    const context = document.createElement('canvas').getContext('2d')!;
+    renderer.setZones(packZones(zones.sorted, (color = pin) => parseColour(context, color)));
+    this.#zones = zones.sorted;
+    this.#renewHover();
   }
 
   /** Draws the names over the present picture. A fade asks for the next frame, and the canvas keeps its picture. */

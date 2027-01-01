@@ -23,6 +23,6 @@ The file `postals.json` is a part of this repository and of each release. It hol
 
 ## Other software
 
-RNK Map contains no code of another project.
+The library contains [earcut](https://github.com/mapbox/earcut), which cuts the zones into triangles. It has the ISC licence, copyright 2026 Mapbox. Its text is at the top of `rnk-map.js` and of `rnk-map-leaflet.js`: keep it there when you copy a file. There is no other code of another project.
 
 The layer for Leaflet works with the copy of [Leaflet](https://leafletjs.com) that your page already has. Leaflet has the BSD 2-Clause licence, copyright Volodymyr Agafonkin and CloudMade.

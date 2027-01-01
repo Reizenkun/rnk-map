@@ -22,6 +22,8 @@ const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const dist = join(ROOT, 'dist');
 const release = join(ROOT, 'release');
 const resource = join(release, 'rnk-map');
+// The library holds the code of earcut, and the licence of earcut wants its text in each copy.
+const earcut = readFileSync(join(ROOT, 'node_modules', 'earcut', 'LICENSE'), 'utf8').trim();
 rmSync(dist, { recursive: true, force: true });
 rmSync(release, { recursive: true, force: true });
 
@@ -35,7 +37,9 @@ await build({
   format: 'esm',
   target: 'chrome103',
   minify: true,
-  banner: { js: `/*! RNK Map ${version}, MIT licence, https://github.com/Reizenkun/rnk-map */` },
+  banner: {
+    js: `/*!\nRNK Map ${version}, MIT licence, https://github.com/Reizenkun/rnk-map\n\nearcut, ${earcut}\n*/`,
+  },
   logLevel: 'warning',
 });
 

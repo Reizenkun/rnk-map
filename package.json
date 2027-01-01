@@ -23,6 +23,7 @@
   "devDependencies": {
     "@types/leaflet": "1.9.23",
     "@types/node": "24.19.5",
+    "earcut": "3.3.0",
     "esbuild": "0.28.2",
     "fengari": "0.1.5",
     "fflate": "0.8.4",

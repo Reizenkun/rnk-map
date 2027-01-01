@@ -11,8 +11,10 @@ import type {
   Progress,
   Route,
   Theme,
+  Zone,
 } from '../api.ts';
 import { filesOf, type MapFiles } from '../data/files.ts';
+import { Zones } from '../ground/zones.ts';
 import { LanguageChoice } from '../names/language.ts';
 import { PostalCodes } from '../names/postals.ts';
 import { findRoute, planRoute, routeOf } from '../routes/planner.ts';
@@ -54,6 +56,7 @@ export class RnkMapView implements MapView {
   readonly #files: MapFiles;
   readonly #drawing: Drawing;
   readonly #markers: Markers;
+  readonly #zones = new Zones();
   readonly #gestures: Gestures;
   readonly #resizes: ResizeObserver;
   readonly #camera = new Camera();
@@ -84,8 +87,8 @@ export class RnkMapView implements MapView {
       this.#drawing.setLanguage(language),
     );
     this.#postals = new PostalCodes(this.#files, () => this.#language.current);
-    const layers = ['ground', 'circles', 'names', 'markers', 'hovers'];
-    const [ground, circles, names, markers, hover] = layers.map((name) => layerIn(this.#box, `rnk-map-${name}`));
+    const layers = ['ground', 'names', 'markers', 'hovers'];
+    const [ground, names, markers, hover] = layers.map((name) => layerIn(this.#box, `rnk-map-${name}`));
     this.#drawing = new Drawing({
       ground,
       names,
@@ -94,13 +97,14 @@ export class RnkMapView implements MapView {
       files: this.#files,
       postals: options.postals ?? 'off',
       codes: this.#postals,
+      zones: this.#zones,
       language: this.#language.first,
       onOpen: (error) => {
         showError(this.#box, error);
         this.#ready.settle(error);
       },
     });
-    this.#markers = new Markers(markers, circles);
+    this.#markers = new Markers(markers);
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     this.#motion = new Motion(this.#camera, () => reducedMotion.matches || !this.#drawing.isOpen);
     this.#gestures = this.#createGestures();
@@ -142,6 +146,11 @@ export class RnkMapView implements MapView {
 
   setMarker(id: string, marker: Marker | null): void {
     this.#markers.set(id, marker);
+    this.#wake();
+  }
+
+  setZone(id: string, zone: Zone | null): void {
+    this.#zones.set(id, zone);
     this.#wake();
   }
 
