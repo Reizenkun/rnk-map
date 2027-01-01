@@ -94,13 +94,13 @@ map.setZone('box', null); // removes it
 
 The other fields are optional:
 
-| Field     |                                                                                                         |
-| --------- | ------------------------------------------------------------------------------------------------------- |
-| `label`   | The name of the zone. It comes at the cursor, above the postal code.                                    |
-| `color`   | As in CSS. Default: the colour of the pin.                                                              |
-| `opacity` | How much of the ground the surface covers, from 0 to 1. The edge is never transparent. Default: `0.28`. |
+| Field     |                                                                                                 |
+| --------- | ----------------------------------------------------------------------------------------------- |
+| `label`   | The name of the zone. It comes at the cursor, above the postal code.                            |
+| `color`   | As in CSS. Default: the colour of the pin.                                                      |
+| `opacity` | How much of the ground the zone covers, from 0 to 1. With 0 it is not visible. Default: `0.38`. |
 
-A small zone lies on a large one, and the cursor names the smallest zone that has a name. A marker with a name of its own goes first. A click on a zone is a click on the map.
+A small zone lies on a large one. The cursor names the smallest zone that has a name, and the colour of this zone gets a little stronger. A marker with a name of its own goes first. A click on a zone is a click on the map.
 
 ## Routes
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Zone } from '../src/api.ts';
+import type { Colour } from '../src/ground/colours.ts';
 import { Zones, packZones } from '../src/ground/zones.ts';
 
 function zonesOf(list: Record<string, Zone>): Zones {
@@ -57,13 +58,13 @@ test('the name at a place is that of the smallest zone with a name', () => {
     large: { x: 0, y: 0, width: 200, height: 60, heading: 30, label: 'Large' },
     notched: { points: pointsOf(...NOTCHED).map(({ x, y }) => ({ x: x + 1000, y })), label: 'Notched' },
   });
-  const names = pointsOf(0, 0, 15, 0, 69, 40, 69, -40, 1010, 80, 1050, 80, 1050, 20).map((at) => zones.labelAt(at));
-  assert.deepEqual(names, ['Small', 'Large', 'Large', '', 'Notched', '', 'Notched']);
+  const names = pointsOf(0, 0, 15, 0, 69, 40, 69, -40, 1010, 80, 1050, 80, 1050, 20).map((at) => zones.at(at)?.label);
+  assert.deepEqual(names, ['Small', 'Large', 'Large', undefined, 'Notched', undefined, 'Notched']);
 
   zones.set('small', { x: 500, y: 0, radius: 10, label: 'Small' });
-  assert.equal(zones.labelAt({ x: 0, y: 0 }), 'Large');
+  assert.equal(zones.at({ x: 0, y: 0 })?.label, 'Large');
   zones.set('large', null);
-  assert.equal(zones.labelAt({ x: 0, y: 0 }), '');
+  assert.equal(zones.at({ x: 0, y: 0 }), undefined);
 });
 
 test('the list stays the same until a change, and a large zone comes before a small one', () => {
@@ -76,25 +77,24 @@ test('the list stays the same until a change, and a large zone comes before a sm
   assert.equal(zones.sorted.length, 3);
 });
 
-test('the zones for the card: each line closes and ends, and a surface keeps to the points of its zone', () => {
+test('the card gets the corners of all zones with their colour and number, and triangles that keep to their zone', () => {
   const zones = zonesOf({
     b: { points: pointsOf(7, 7, 8, 7, 8, 8), color: 'half', opacity: 0.5 },
     a: { x: 0, y: 0, width: 20, height: 20, opacity: 3 },
   });
-  const { points, indices } = packZones(zones.sorted, (text) => (text === 'half' ? [1, 0.5, 0, 0.5] : [0, 0, 1, 1]));
-  const places = new Float32Array(points.buffer);
-  const placeAt = (i: number): number[] => [...places.subarray(i * 4, i * 4 + 2)];
-  const lookAt = (i: number): number[] => [...points.subarray(i * 16 + 8, i * 16 + 16)];
-  assert.equal(points.length, (5 + 4) * 16);
-  assert.deepEqual([placeAt(0), placeAt(4), placeAt(5), placeAt(8)], [placeAt(4), [-10, -10], [7, 7], [7, 7]]);
-  // The width and the mark of a line, the opacity of the surface, and the colour.
-  assert.deepEqual([0, 3, 4].map(lookAt), [
-    [0, 0, 255, 0, 0, 0, 255, 255],
-    [0, 0, 255, 0, 0, 0, 255, 255],
-    [0, 1, 255, 0, 0, 0, 255, 255],
+  const colourOf = (text: string | undefined): Colour => (text === 'half' ? [1, 0.6, 0, 0.5] : [0, 0, 1, 1]);
+  const { corners, indices } = packZones(zones.sorted, colourOf);
+  const cornerAt = (i: number): number[] => {
+    const [x, y, , number] = new Float32Array(corners.buffer, i * 16, 4);
+    return [x, y, number, ...corners.subarray(i * 16 + 8, i * 16 + 12)];
+  };
+  assert.equal(corners.length, (4 + 3) * 16);
+  assert.deepEqual([0, 3, 4, 6].map(cornerAt), [
+    [-10, -10, 0, 0, 0, 255, 255],
+    [-10, 10, 0, 0, 0, 255, 255],
+    [7, 7, 1, 255, 153, 0, 64],
+    [8, 8, 1, 255, 153, 0, 64],
   ]);
-  assert.deepEqual(lookAt(5), [0, 0, 64, 0, 255, 128, 0, 255]);
   assert.equal(indices.length, 3 * (2 + 1));
-  assert.deepEqual([...indices].slice(6).sort(), [5, 6, 7]);
-  assert.equal(packZones([], () => [0, 0, 0, 0]).points.length, 0);
+  assert.deepEqual([...indices].slice(6).sort(), [4, 5, 6]);
 });

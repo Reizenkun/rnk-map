@@ -188,12 +188,23 @@
   position: absolute;
   top: 0;
   left: 0;
-  white-space: pre;
   will-change: transform;
 }
 
 .rnk-map-hover[hidden] {
   display: none;
+}
+
+/* With the name of a zone: the name, and the postal code below it. */
+.rnk-map-hover strong,
+.rnk-map-hover span {
+  display: block;
+  font-weight: inherit;
+}
+
+.rnk-map-hover span {
+  font-weight: 400;
+  opacity: 0.8;
 }
 
 /* A marker is a point. Its picture stands in the middle of it, and the text hangs under the picture. */

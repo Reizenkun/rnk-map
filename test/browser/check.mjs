@@ -145,7 +145,7 @@ const move = (x, y, more = { button: 'none', buttons: 0 }) => browser.mouse('mou
 
 const hoverText = () => {
   const label = document.querySelector('.rnk-map-hover');
-  return label === null || label.hidden ? '' : label.textContent;
+  return label === null || label.hidden ? '' : label.innerText;
 };
 
 const readData = (name) => browser.run(async (path) => (await fetch(path)).json(), `/dist/data/${name}`);
@@ -580,35 +580,105 @@ async function openBareMap(options = {}) {
   });
 }
 
+const ZONE_COLOURS = { circle: [255, 128, 0], box: [0, 160, 255], notched: [224, 50, 50] };
+/** The ground with a colour over it. */
+const mixed = (ground, colour, opacity) => ground.map((value, i) => value * (1 - opacity) + colour[i] * opacity);
+const nearColour = (colour, wanted, by = 2) =>
+  assert.ok(
+    Math.max(...colour.map((value, i) => Math.abs(value - wanted[i]))) <= by,
+    `${colour} is not near ${wanted}`,
+  );
+
 for (const theme of ['dark', 'light']) {
-  await check(`a zone has its colour inside and none outside, and its edge is not transparent, ${theme}`, async () => {
-    const colours = { circle: [255, 128, 0], box: [0, 160, 255], notched: [224, 50, 50] };
-    const places = [...Object.values(INSIDE).flat(), ...OUTSIDE].map(pixelOf);
+  await check(`a zone has its colour inside, none outside and no line around it, ${theme}`, async () => {
+    const inside = Object.entries(INSIDE).flatMap(([id, places]) => places.map((place) => [id, place]));
+    // Two pixels from the border, to both sides.
+    const nearBorder = [
+      ['circle', [-223, 0]],
+      ['notched', [300, -33]],
+      [null, [-217, 0]],
+      [null, [300, -27]],
+    ];
+    const wanted = [...inside, ...nearBorder, ...OUTSIDE.map((place) => [null, place])];
+    const places = wanted.map(([, place]) => pixelOf(place));
     await openBareMap({ theme });
+    await move(5, 5);
     const before = await coloursAt(places);
     await setZones(ZONES);
     const after = await coloursAt(places);
     writeFileSync(join(pictures, `zones-${theme}.png`), await browser.picture());
-    const wanted = Object.entries(INSIDE).flatMap(([id, inside]) =>
-      inside.map(() => ({ colour: colours[id], opacity: ZONES[id].opacity ?? 0.28 })),
-    );
-    after.forEach((colour, i) => {
-      const { colour: own, opacity } = wanted[i] ?? { colour: [0, 0, 0], opacity: 0 };
-      colour.forEach((value, k) => near(value, before[i][k] * (1 - opacity) + own[k] * opacity, 2));
+    wanted.forEach(([id], i) => {
+      if (id === null) assert.deepEqual(after[i], before[i]);
+      else nearColour(after[i], mixed(before[i], ZONE_COLOURS[id], ZONES[id].opacity ?? 0.38));
     });
-    // The edge is 2 pixels wide on its line.
-    const edges = [
-      [-220, 0],
-      [-221, 0],
-      [300, -30],
-    ].map(pixelOf);
-    (await coloursAt(edges)).forEach((colour, i) =>
-      colour.forEach((value, k) => near(value, colours[i < 2 ? 'circle' : 'notched'][k], 3)),
-    );
     await setZones({ circle: null, box: null, notched: null });
     assert.deepEqual(await coloursAt(places), before);
   });
 }
+
+await check('the border of a zone is smooth', async () => {
+  await openBareMap();
+  // One colour below: the samples of a pixel on the border then give steps between two colours.
+  await setZones({
+    ground: { ...at(0, 0), radius: 4000, color: '#000000', opacity: 1 },
+    top: { ...at(0, 0), width: 300 * METRES, height: 300 * METRES, heading: 7, color: '#ffffff', opacity: 1 },
+  });
+  // The upper side goes down by one pixel in eight, so a column crosses it with one or two grey pixels.
+  const columns = [-60, -40, -20, 0, 20, 40, 60, 80].map((right) =>
+    [-4, -3, -2, -1, 0, 1, 2, 3].map((more) => [right, more]),
+  );
+  const upAt = (right) => Math.round(150 / Math.cos((7 * Math.PI) / 180) + right * Math.tan((7 * Math.PI) / 180));
+  const colours = await coloursAt(columns.flat().map(([right, more]) => pixelOf([right, upAt(right) + more])));
+  const greys = new Set(colours.map(([red]) => red).filter((red) => red > 5 && red < 250));
+  assert.ok(greys.size >= 3, `the greys of the border are ${[...greys]}`);
+});
+
+await check('the zone that the cursor names gets stronger, and only this one', async () => {
+  await openBareMap();
+  await browser.run(() => (document.head.lastElementChild.textContent += '.rnk-map-hovers { display: none }'));
+  const places = [
+    [-300, 20],
+    [-380, 90],
+    [0, 0],
+    [300, -55],
+  ].map(pixelOf);
+  await move(5, 5);
+  const ground = await coloursAt(places);
+  await setZones({
+    ...ZONES,
+    notched: { ...ZONES.notched, label: 'Not visible', opacity: 0 },
+    unnamed: { ...at(-300, 0), radius: 15 * METRES },
+    large: { ...at(-300, 0), radius: 150 * METRES, color: '#00ff00', label: 'Large' },
+  });
+  const look = async (circle, large, box) => {
+    const [first, second, third, last] = await coloursAt(places);
+    const green = (colour) => mixed(colour, [0, 255, 0], large);
+    nearColour(first, mixed(green(ground[0]), ZONE_COLOURS.circle, circle));
+    nearColour(second, green(ground[1]));
+    nearColour(third, mixed(ground[2], ZONE_COLOURS.box, box));
+    assert.deepEqual(last, ground[3]);
+  };
+  await look(0.38, 0.38, 0.38);
+  // The zone at the cursor has no name, so the circle around it has the word.
+  await move(...pixelOf([-300, 0]));
+  await look(0.52, 0.38, 0.38);
+  writeFileSync(join(pictures, 'zone-lit.png'), await browser.picture());
+  await move(...pixelOf([-400, 0]));
+  await look(0.38, 0.52, 0.38);
+  await move(...pixelOf([300, -55]));
+  await look(0.38, 0.38, 0.38);
+  // A cursor that stays in its zone draws nothing, and a drag takes the light away.
+  await move(...pixelOf([-400, 0]));
+  const draws = await browser.run(() => seen.draws);
+  await move(...pixelOf([-401, 0]));
+  await pause(100);
+  assert.equal(await browser.run(() => seen.draws), draws);
+  await browser.mouse('mousePressed', ...pixelOf([-401, 0]));
+  await move(...pixelOf([-401, 1]), {});
+  await pause(50);
+  await look(0.38, 0.38, 0.38);
+  await browser.mouse('mouseReleased', ...pixelOf([-401, 1]), { buttons: 0 });
+});
 
 await check(
   'a small zone lies on a large one, the route on both, and a new theme and a lost context keep them',
@@ -694,27 +764,27 @@ await check(
       (center) => {
         map.setPostals('hover');
         map.setView(center);
-        map.setZone('home', { ...center, radius: 100, label: 'Home' });
+        map.setZone('home', { ...center, radius: 150, label: 'Home' });
       },
       { x, y },
     );
     await pause(900);
     await hoverAt(0, 0);
-    await waitFor(() => document.querySelector('.rnk-map-hover').textContent.includes('\n'));
+    await waitFor(() => document.querySelector('.rnk-map-hover span') !== null);
     assert.match(await browser.run(hoverText), new RegExp(`^Home\n${code}, .+`));
     writeFileSync(join(pictures, 'zone-name.png'), await browser.picture());
-    // Near the lower edge of the map two lines stand over the cursor.
-    await browser.run((center) => map.setZone('home', { ...center, radius: 2000, label: 'Home\nand more' }), { x, y });
+    // Near the lower edge of the map the two lines stand over the cursor.
+    await browser.run((center) => map.setView(center), { x, y: y + 310 * METRES });
+    await pause(900);
     for (const up of [-310, -350]) {
-      assert.match(await hoverAt(0, up), /^Home\n/);
+      assert.match(await hoverAt(0, up), /^Home\n\d/);
       const [top, bottom] = await browser.run(() => {
         const box = document.querySelector('.rnk-map-hover').getBoundingClientRect();
         return [box.top, box.bottom];
       });
       assert.ok(bottom <= 720 && (top > 360 - up || bottom < 360 - up), `the label is from ${top} to ${bottom}`);
     }
-    await browser.run((center) => map.setZone('home', { ...center, radius: 100, label: 'Home' }), { x, y });
-    await hoverAt(0, 0);
+    await hoverAt(0, -310);
     // With the codes off the zones keep their names, and without zones there is no label at all.
     await browser.run(() => map.setPostals('off'));
     await waitFor(() => document.querySelector('.rnk-map-hover').textContent === 'Home');

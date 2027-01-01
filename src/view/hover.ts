@@ -7,21 +7,41 @@ const OFF_PX = 14;
 /** Markers with a label of their own at the cursor, and the parts of a Leaflet map that lie over the ground. */
 const COVER = '.rnk-map-label-on-hover, .leaflet-control-container, .leaflet-popup';
 
+/** What the label says: the name of a zone, and the code and the street. Each one can be empty. */
+export interface HoverTexts {
+  readonly zone: string;
+  readonly plot: string;
+}
+
+export interface HoverOptions {
+  /** The cursor counts over `box`, and the label comes into `host`. */
+  readonly box: HTMLElement;
+  readonly host: HTMLElement;
+  textsAt(place: Point): HoverTexts;
+  /** The cursor has moved, or it is not there any more. */
+  onMove(): void;
+}
+
+function lineOf(tag: string, text: string): HTMLElement {
+  const line = document.createElement(tag);
+  line.textContent = text;
+  return line;
+}
+
 export class Hover {
-  readonly #box: HTMLElement;
+  readonly #options: HoverOptions;
   readonly #label = document.createElement('div');
-  readonly #textAt: (place: Point) => string;
   readonly #listeners = new AbortController();
   #cursor: { left: number; top: number } | null = null;
   #view: View;
+  #texts: HoverTexts = { zone: '', plot: '' };
   #width = 0;
   #height = 0;
 
-  /** The cursor counts over `box`, and the label comes into `host`. */
-  constructor(box: HTMLElement, host: HTMLElement, view: View, textAt: (place: Point) => string) {
-    this.#box = box;
+  constructor(view: View, options: HoverOptions) {
     this.#view = view;
-    this.#textAt = textAt;
+    this.#options = options;
+    const { box, host } = options;
     this.#label.className = 'rnk-map-hover';
     host.append(this.#label);
     const { signal } = this.#listeners;
@@ -32,8 +52,13 @@ export class Hover {
     this.#draw();
   }
 
+  /** The place under the cursor, or `null` when the label has to stay away. */
+  get place(): Point | null {
+    return this.#cursor && toWorld(this.#view, this.#cursor.left, this.#cursor.top);
+  }
+
   /** The map moves under the cursor. */
-  place(view: View): void {
+  follow(view: View): void {
     this.#view = view;
     this.#draw();
   }
@@ -47,7 +72,7 @@ export class Hover {
     const isFree = event.pointerType !== 'touch' && event.buttons === 0 && !(event.target as Element).closest(COVER);
     if (!isFree) return this.#moveTo(null);
     // The page can draw the map smaller or larger with `transform`.
-    const { left, top, width, height } = this.#box.getBoundingClientRect();
+    const { left, top, width, height } = this.#options.box.getBoundingClientRect();
     const cursor = {
       left: ((event.clientX - left) * this.#view.width) / Math.max(1, width),
       top: ((event.clientY - top) * this.#view.height) / Math.max(1, height),
@@ -61,14 +86,18 @@ export class Hover {
   #moveTo(cursor: { left: number; top: number } | null): void {
     this.#cursor = cursor;
     this.#draw();
+    this.#options.onMove();
   }
 
   #draw(): void {
-    const text = this.#cursor === null ? '' : this.#textAt(toWorld(this.#view, this.#cursor.left, this.#cursor.top));
-    this.#label.hidden = text === '';
-    if (this.#cursor === null || text === '') return;
-    if (this.#label.textContent !== text) {
-      this.#label.textContent = text;
+    const { place } = this;
+    const { zone, plot } = place === null ? { zone: '', plot: '' } : this.#options.textsAt(place);
+    this.#label.hidden = zone === '' && plot === '';
+    if (this.#cursor === null || this.#label.hidden) return;
+    if (zone !== this.#texts.zone || plot !== this.#texts.plot) {
+      this.#texts = { zone, plot };
+      if (zone === '') this.#label.textContent = plot;
+      else this.#label.replaceChildren(lineOf('strong', zone), ...(plot === '' ? [] : [lineOf('span', plot)]));
       this.#width = this.#label.offsetWidth;
       this.#height = this.#label.offsetHeight;
     }

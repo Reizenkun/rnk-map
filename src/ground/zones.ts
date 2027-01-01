@@ -1,16 +1,13 @@
-/** The zones of a map as triangles and lines. Each one is a ring of points in metres, a circle and a box too. */
+/** The zones of a map as triangles. Each one is a ring of points in metres, a circle and a box too. */
 import earcut from 'earcut';
 import type { Point, Zone } from '../api.ts';
 import type { Colour } from './colours.ts';
 
 /** With so many points a circle of 700 m is never more than a pixel off. */
 const CIRCLE_POINTS = 96;
-const OPACITY = 0.28;
-/**
- * The bytes of a point for the graphics card: x and y in metres, the width 0 and the mark 1 at the end of a line as the roads
- * have them, the opacity of the surface, an empty byte, and the colour.
- */
-export const ZONE_POINT_BYTES = 16;
+const OPACITY = 0.38;
+/** x and y in metres, the colour with its opacity in 4 bytes, and the number of the zone in the list. */
+export const ZONE_CORNER_BYTES = 16;
 
 export interface Shape {
   /** Empty when the zone has no name. */
@@ -23,6 +20,13 @@ export interface Shape {
   readonly triangles: readonly number[];
   /** Square metres. */
   readonly area: number;
+}
+
+export interface PackedZones {
+  /** `ZONE_CORNER_BYTES` for each corner. */
+  readonly corners: Uint8ClampedArray<ArrayBuffer>;
+  /** Three for each triangle. */
+  readonly indices: Uint32Array<ArrayBuffer>;
 }
 
 function ringOf(zone: Zone): number[] {
@@ -69,13 +73,6 @@ function contains(ring: readonly number[], { x, y }: Point): boolean {
   return isInside;
 }
 
-export interface PackedZones {
-  /** `ZONE_POINT_BYTES` for each point. */
-  readonly points: Uint8ClampedArray<ArrayBuffer>;
-  /** Three for each triangle. */
-  readonly indices: Uint32Array<ArrayBuffer>;
-}
-
 /** The zones of one map. */
 export class Zones {
   readonly #shapes = new Map<string, Shape>();
@@ -93,29 +90,28 @@ export class Zones {
     return this.#sorted;
   }
 
-  /** The name of the smallest zone with a name at a place, or an empty text. */
-  labelAt(place: Point): string {
-    return this.sorted.findLast(({ label, ring }) => label !== '' && contains(ring, place))?.label ?? '';
+  /** The smallest zone with a name at a place. */
+  at(place: Point): Shape | undefined {
+    return this.sorted.findLast(({ label, ring }) => label !== '' && contains(ring, place));
   }
 }
 
-/** The zones for the graphics card, in the order of the list. An opacity in the colour counts for the surface only. */
+/** The zones for the graphics card, in the order of the list. */
 export function packZones(shapes: readonly Shape[], colourOf: (color: string | undefined) => Colour): PackedZones {
-  const count = shapes.reduce((sum, { ring }) => sum + ring.length / 2 + 1, 0);
-  const points = new Uint8ClampedArray(count * ZONE_POINT_BYTES);
-  const places = new Float32Array(points.buffer);
+  const corners = new Uint8ClampedArray(shapes.reduce((sum, { ring }) => sum + ring.length / 2, 0) * ZONE_CORNER_BYTES);
+  const numbers = new Float32Array(corners.buffer);
   const indices: number[] = [];
-  let at = 0;
-  for (const { color, opacity, ring, triangles } of shapes) {
-    const [red, green, blue, alpha] = colourOf(color).map((part) => part * 255);
-    for (const index of triangles) indices.push(at + index);
-    // The line comes back to its first point.
-    for (let i = 0; i <= ring.length; i += 2) {
-      const isEnd = i === ring.length;
-      places.set(isEnd ? ring.slice(0, 2) : ring.slice(i, i + 2), (at * ZONE_POINT_BYTES) / 4);
-      points.set([0, isEnd ? 1 : 0, alpha * opacity, 0, red, green, blue, 255], at * ZONE_POINT_BYTES + 8);
-      at += 1;
+  let corner = 0;
+  shapes.forEach(({ color, opacity, ring, triangles }, number) => {
+    const [red, green, blue, alpha] = colourOf(color);
+    const bytes = [red, green, blue, alpha * opacity].map((part) => part * 255);
+    for (const index of triangles) indices.push(corner + index);
+    for (let i = 0; i < ring.length; i += 2, corner += 1) {
+      const from = corner * ZONE_CORNER_BYTES;
+      numbers.set([ring[i], ring[i + 1]], from / 4);
+      corners.set(bytes, from + 8);
+      numbers[from / 4 + 3] = number;
     }
-  }
-  return { points, indices: new Uint32Array(indices) };
+  });
+  return { corners, indices: new Uint32Array(indices) };
 }

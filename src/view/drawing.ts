@@ -1,6 +1,6 @@
 /**
- * The drawing of the world for one map: the canvas with the ground, the zones and the route, and the names over it. The canvas stands
- * still in the page, and each view is drawn anew. Nothing runs while the view rests.
+ * The drawing of the world for one map: the canvas with the ground, the zones and the route, and the names over it. The
+ * canvas stands still in the page, and each view is drawn anew. Nothing runs while the view rests.
  */
 import type { MapFiles } from '../data/files.ts';
 import type { GroundMesh } from '../data/ground-file.ts';
@@ -59,6 +59,8 @@ export class Drawing {
   #isRouteNew = false;
   /** The zones that the graphics card has, `null` when it needs them anew. */
   #zones: readonly Shape[] | null = null;
+  /** The zone that the cursor names, as the last picture shows it. */
+  #litZone: Shape | undefined;
   /** The language of `setLanguage`, `null` before its first call. */
   #language: Language | null = null;
   #nameData: NameData | null = null;
@@ -95,7 +97,10 @@ export class Drawing {
     return this.#surface !== null;
   }
 
-  /** Draws a view at once, when it, the route or a zone is new. An empty box, as that of a hidden page, keeps the last picture. */
+  /**
+   * Draws a view at once, when it, the route or a zone is new. An empty box, as that of a hidden page, keeps the last
+   * picture.
+   */
   place(view: View): void {
     if (view.width === 0 || view.height === 0) return;
     const isSame = this.#view !== null && isSameView(view, this.#view);
@@ -103,6 +108,7 @@ export class Drawing {
     if (!isSame) this.#view = view;
     if (this.#state === 'waiting') void this.#open();
     if (this.#surface === null) return;
+    this.#hover?.follow(view);
     if (isSame) {
       this.#drawGround();
       return;
@@ -115,7 +121,6 @@ export class Drawing {
     }, REST_MS);
     this.#drawGround();
     this.#drawNames();
-    this.#hover?.place(view);
   }
 
   /** The line of the route from the next `place` on. */
@@ -166,15 +171,26 @@ export class Drawing {
 
   /** The label at the cursor changes, or it is not there any more when nothing can write into it. */
   #renewHover(): void {
-    const { box, hover, zones } = this.#options;
+    const { box, hover: host, zones } = this.#options;
     if (this.#plotAt === null && zones.sorted.length === 0) {
       this.#hover?.destroy();
       this.#hover = null;
       return;
     }
-    const textAt = (place: Point): string => [zones.labelAt(place), this.#plotAt?.(place)].filter(Boolean).join('\n');
-    this.#hover ??= new Hover(box, hover, this.#view!, textAt);
-    this.#hover.place(this.#view!);
+    this.#hover ??= new Hover(this.#view!, {
+      box,
+      host,
+      textsAt: (place) => ({ zone: zones.at(place)?.label ?? '', plot: this.#plotAt?.(place) ?? '' }),
+      onMove: () => {
+        if (this.#zoneAtCursor() !== this.#litZone) this.#drawGround();
+      },
+    });
+    this.#hover.follow(this.#view!);
+  }
+
+  #zoneAtCursor(): Shape | undefined {
+    const place = this.#hover?.place ?? null;
+    return place === null ? undefined : this.#options.zones.at(place);
   }
 
   /** Reads the colours from the styles again. */
@@ -302,7 +318,9 @@ export class Drawing {
     if (this.#isRouteNew) renderer.setRoute(this.#route.x, this.#route.y);
     this.#isRouteNew = false;
     if (this.#zones !== this.#options.zones.sorted) this.#fillZones(renderer);
-    renderer.draw({ view: this.#view, width, height, pixelRatio });
+    this.#litZone = this.#zoneAtCursor();
+    const litZone = this.#options.zones.sorted.findIndex((zone) => zone === this.#litZone);
+    renderer.draw({ view: this.#view, width, height, pixelRatio, litZone });
   }
 
   #fillZones(renderer: Renderer): void {
