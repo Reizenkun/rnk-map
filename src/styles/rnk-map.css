@@ -44,6 +44,10 @@
   --rnk-map-route-edge: #1b57bd;
   --rnk-map-player: #0a84ff;
   --rnk-map-pin: #e5484d;
+
+  /* How much of the ground a zone covers, and the colour in place of white: nobody sees white on a light map. */
+  --rnk-map-zone-opacity: 0.44;
+  --rnk-map-zone-white: #8a9099;
 }
 
 :where(.rnk-map[data-rnk-theme='dark']) {
@@ -79,6 +83,9 @@
 
   --rnk-map-route: #4c93ff;
   --rnk-map-route-edge: #1d4da0;
+
+  --rnk-map-zone-opacity: 0.36;
+  --rnk-map-zone-white: #ffffff;
 }
 
 /* The box of `createMap`. */

@@ -81,20 +81,22 @@ test('the card gets the corners of all zones with their colour and number, and t
   const zones = zonesOf({
     b: { points: pointsOf(7, 7, 8, 7, 8, 8), color: 'half', opacity: 0.5 },
     a: { x: 0, y: 0, width: 20, height: 20, opacity: 3 },
+    c: { points: pointsOf(1, 1, 2, 1, 2, 1.5) },
   });
   const colourOf = (text: string | undefined): Colour => (text === 'half' ? [1, 0.6, 0, 0.5] : [0, 0, 1, 1]);
-  const { corners, indices } = packZones(zones.sorted, colourOf);
+  const { corners, indices } = packZones(zones.sorted, { opacity: 0.4, colourOf });
   const cornerAt = (i: number): number[] => {
     const [x, y, , number] = new Float32Array(corners.buffer, i * 16, 4);
     return [x, y, number, ...corners.subarray(i * 16 + 8, i * 16 + 12)];
   };
-  assert.equal(corners.length, (4 + 3) * 16);
-  assert.deepEqual([0, 3, 4, 6].map(cornerAt), [
+  assert.equal(corners.length, (4 + 3 + 3) * 16);
+  assert.deepEqual([0, 3, 4, 6, 7].map(cornerAt), [
     [-10, -10, 0, 0, 0, 255, 255],
     [-10, 10, 0, 0, 0, 255, 255],
     [7, 7, 1, 255, 153, 0, 64],
     [8, 8, 1, 255, 153, 0, 64],
+    [1, 1, 2, 0, 0, 255, 102],
   ]);
-  assert.equal(indices.length, 3 * (2 + 1));
-  assert.deepEqual([...indices].slice(6).sort(), [4, 5, 6]);
+  assert.equal(indices.length, 3 * (2 + 1 + 1));
+  assert.deepEqual([...indices].slice(6).sort(), [4, 5, 6, 7, 8, 9]);
 });

@@ -43,7 +43,7 @@ interface ZoneLook {
   label?: string;
   /** As in CSS. Default: the colour of the default pin. */
   color?: string;
-  /** How much of the ground the zone covers, from 0 to 1. Default: 0.38. */
+  /** How much of the ground the zone covers, from 0 to 1. Default: 0.36 in the dark theme and 0.44 in the light one. */
   opacity?: number;
 }
 

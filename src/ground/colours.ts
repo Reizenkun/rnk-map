@@ -6,8 +6,19 @@ export type Colour = readonly [red: number, green: number, blue: number, alpha: 
 /** By their names. They are multiplied by their opacity, as WebGL mixes them. */
 export type Colours = ReadonlyMap<string, Colour>;
 
+/** What the styles say about zones. */
+export interface ZoneColours {
+  /** The opacity of a zone that has none of its own. */
+  readonly opacity: number;
+  /** The colour of a zone. Without a text it is that of the default pin. */
+  colourOf(text: string | undefined): Colour;
+}
+
+/** A colour with no part below this is nearly white. */
+const WHITE_FROM = 215 / 255;
+
 /** A colour of CSS. A text that is no colour gives black. */
-export function parseColour(context: CanvasRenderingContext2D, value: string): Colour {
+function parseColour(context: CanvasRenderingContext2D, value: string): Colour {
   context.fillStyle = '#000';
   context.fillStyle = value;
   // The context answers each colour as `#rrggbb` or `rgba(r, g, b, a)`, whatever form it was given in.
@@ -32,4 +43,21 @@ export function readColours(element: Element): Colours {
       return [name, [red * alpha, green * alpha, blue * alpha, alpha]];
     }),
   );
+}
+
+export function readZoneColours(element: Element): ZoneColours {
+  const style = getComputedStyle(element);
+  const context = document.createElement('canvas').getContext('2d')!;
+  const [opacity, pin, white] = ['zone-opacity', 'pin', 'zone-white'].map((name) =>
+    style.getPropertyValue(`--rnk-map-${name}`).trim(),
+  );
+  const [red, green, blue] = parseColour(context, white);
+  return {
+    opacity: Number(opacity),
+    colourOf: (text = pin) => {
+      const colour = parseColour(context, text);
+      const isWhite = colour.slice(0, 3).every((part) => part > WHITE_FROM);
+      return isWhite ? [red, green, blue, colour[3]] : colour;
+    },
+  };
 }

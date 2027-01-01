@@ -6,7 +6,7 @@ import type { MapFiles } from '../data/files.ts';
 import type { GroundMesh } from '../data/ground-file.ts';
 import type { Point, PostalMode } from '../api.ts';
 import type { NameData, PostalCode } from '../data/name-files.ts';
-import { parseColour, readColours } from '../ground/colours.ts';
+import { readColours, readZoneColours } from '../ground/colours.ts';
 import { Renderer } from '../ground/renderer.ts';
 import { packZones, type Shape, type Zones } from '../ground/zones.ts';
 import { NameChoice, namesOf, postalNamesOf } from '../names/choice.ts';
@@ -324,11 +324,8 @@ export class Drawing {
   }
 
   #fillZones(renderer: Renderer): void {
-    const { ground, zones } = this.#options;
-    const pin = getComputedStyle(ground).getPropertyValue('--rnk-map-pin').trim();
-    const context = document.createElement('canvas').getContext('2d')!;
-    renderer.setZones(packZones(zones.sorted, (color = pin) => parseColour(context, color)));
-    this.#zones = zones.sorted;
+    this.#zones = this.#options.zones.sorted;
+    renderer.setZones(packZones(this.#zones, readZoneColours(this.#options.ground)));
     this.#renewHover();
   }
 

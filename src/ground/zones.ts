@@ -1,11 +1,10 @@
 /** The zones of a map as triangles. Each one is a ring of points in metres, a circle and a box too. */
 import earcut from 'earcut';
 import type { Point, Zone } from '../api.ts';
-import type { Colour } from './colours.ts';
+import type { ZoneColours } from './colours.ts';
 
 /** With so many points a circle of 700 m is never more than a pixel off. */
 const CIRCLE_POINTS = 96;
-const OPACITY = 0.38;
 /** x and y in metres, the colour with its opacity in 4 bytes, and the number of the zone in the list. */
 export const ZONE_CORNER_BYTES = 16;
 
@@ -13,7 +12,7 @@ export interface Shape {
   /** Empty when the zone has no name. */
   readonly label: string;
   readonly color: string | undefined;
-  readonly opacity: number;
+  readonly opacity: number | undefined;
   /** x and y of each point, one after the other. The last point joins the first one. */
   readonly ring: readonly number[];
   /** The points of each triangle of the surface by their number. */
@@ -58,7 +57,7 @@ function areaOf(ring: readonly number[]): number {
 }
 
 function shapeOf(zone: Zone): Shape {
-  const { label = '', color, opacity = OPACITY } = zone;
+  const { label = '', color, opacity } = zone;
   const ring = ringOf(zone);
   return { label, color, opacity, ring, triangles: earcut(ring), area: areaOf(ring) };
 }
@@ -97,13 +96,13 @@ export class Zones {
 }
 
 /** The zones for the graphics card, in the order of the list. */
-export function packZones(shapes: readonly Shape[], colourOf: (color: string | undefined) => Colour): PackedZones {
+export function packZones(shapes: readonly Shape[], colours: ZoneColours): PackedZones {
   const corners = new Uint8ClampedArray(shapes.reduce((sum, { ring }) => sum + ring.length / 2, 0) * ZONE_CORNER_BYTES);
   const numbers = new Float32Array(corners.buffer);
   const indices: number[] = [];
   let corner = 0;
-  shapes.forEach(({ color, opacity, ring, triangles }, number) => {
-    const [red, green, blue, alpha] = colourOf(color);
+  shapes.forEach(({ color, opacity = colours.opacity, ring, triangles }, number) => {
+    const [red, green, blue, alpha] = colours.colourOf(color);
     const bytes = [red, green, blue, alpha * opacity].map((part) => part * 255);
     for (const index of triangles) indices.push(corner + index);
     for (let i = 0; i < ring.length; i += 2, corner += 1) {
