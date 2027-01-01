@@ -4,9 +4,10 @@
 const MAGIC = 0x47544152;
 const VERSION = 1;
 const HEADER_BYTES = 20;
-/** Coordinates are in decimetres and heights in half metres. */
+/** Coordinates are in decimetres, heights in half metres and directions in tenths of a degree. */
 const UNITS_PER_M = 10;
 const HEIGHT_UNITS_PER_M = 2;
+const DIRECTION_UNIT = Math.PI / 1800;
 
 /** A node is a crossing or the end of a road. An edge is the road between two nodes. */
 export interface RoadFile {
@@ -33,6 +34,11 @@ export interface RoadFile {
   readonly shape: Int32Array;
   readonly pointX: Float32Array;
   readonly pointY: Float32Array;
+  /**
+   * The points lie on the drawn roads. Where an edge leaves its node in another direction than the real road, this holds the
+   * real directions at its first and at its second node, in radians from east, both from the first node to the second.
+   */
+  readonly directions: ReadonlyMap<number, readonly [atFirst: number, atSecond: number]>;
 }
 
 export const MOTORWAY = 0;
@@ -54,8 +60,12 @@ class NumberReader {
     this.#at = start;
   }
 
+  get isAtEnd(): boolean {
+    return this.#at >= this.#bytes.length;
+  }
+
   byte(): number {
-    if (this.#at >= this.#bytes.length) throw new Error('the file is not complete');
+    if (this.isAtEnd) throw new Error('the file is not complete');
     return this.#bytes[this.#at++];
   }
 
@@ -75,6 +85,17 @@ class NumberReader {
     const value = this.unsigned();
     return value % 2 === 1 ? -(value + 1) / 2 : value / 2;
   }
+}
+
+/** The real directions stand at the end of the file. A file of an older release ends before them. */
+function readDirections(reader: NumberReader): RoadFile['directions'] {
+  const directions = new Map<number, readonly [atFirst: number, atSecond: number]>();
+  let edge = 0;
+  for (let left = reader.isAtEnd ? 0 : reader.unsigned(); left > 0; left -= 1) {
+    edge += reader.unsigned();
+    directions.set(edge, [reader.unsigned() * DIRECTION_UNIT, reader.unsigned() * DIRECTION_UNIT]);
+  }
+  return directions;
 }
 
 export function readRoads(file: ArrayBuffer): RoadFile {
@@ -146,5 +167,6 @@ export function readRoads(file: ArrayBuffer): RoadFile {
     shape,
     pointX: Float32Array.from(pointX),
     pointY: Float32Array.from(pointY),
+    directions: readDirections(reader),
   };
 }

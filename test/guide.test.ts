@@ -262,6 +262,42 @@ test('two turns at two crossings stay two, also when they follow at once', () =>
   }
 });
 
+test('a lane that the drawing holds beside its road is a turn by the direction of the real lane', () => {
+  // On the map the lane to the south runs beside the road for its first 25 m. The real one leaves with 30 degrees.
+  const roadsWith = (directions: readonly (readonly [number, number, number])[]): ArrayBuffer =>
+    roadFile(
+      [
+        [0, 0, 0],
+        [200, 0, 0],
+        [400, 0, 0],
+        [260, -100, 0],
+      ],
+      [
+        { from: 0, to: 1, lanes: [1, 1] },
+        { from: 1, to: 2, lanes: [1, 1] },
+        {
+          from: 1,
+          to: 3,
+          lanes: [1, 0],
+          through: [
+            [225, -3],
+            [240, -20],
+          ],
+        },
+      ],
+      [],
+      directions,
+    );
+  const kindsWith = (file: ArrayBuffer): string[] => {
+    const graph = new RoadGraph(file);
+    const route = graph.route(graph.nearest({ x: 0, y: 0 }, 10)!, graph.nearest({ x: 260, y: -100 }, 10)!)!;
+    return turnsOf(graph.net, route).map((turn) => turn.kind);
+  };
+
+  assert.deepEqual(kindsWith(roadsWith([])), ['arrive']);
+  assert.deepEqual(kindsWith(roadsWith([[2, 330, 284]])), ['slight-right', 'arrive']);
+});
+
 test('a turn names the street behind the crossing, not a short piece in it and not a street behind the next turn', () => {
   // Street 1 comes from the south. To the east lie a piece of road and then street 2, which goes on or turns to the north.
   const turnsWith = (street: number, metres: number, end: readonly [x: number, y: number]) => {
