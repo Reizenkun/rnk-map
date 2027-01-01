@@ -10,6 +10,7 @@
 - `import.lua` and `import.js`: one line in a resource with blips tells the map their names, their categories and the size of its zones.
 - Exports for other resources: `SetMarker` and `RemoveMarker` for markers of your own, `SetZone` and `RemoveZone` for zones, `SetPostal` and `RemovePostal` for postal codes. The event `rnk-map:markerClicked` tells a click on such a marker.
 - The icons are smaller when the map is far.
+- With `Config.Postals = 'always'` the postal codes stand on the map at every zoom: far away some of them, near all of them.
 - `rnk-map:closed` also comes when `rnk-map` stops while the map is open.
 - Library: `setPostal` adds a postal code of your own to a map, moves one or removes it, and `searchPostals` finds the codes that start with a text. The layer for Leaflet has both.
 - Library: `setZone` puts a coloured circle, box or any other shape on the ground. The layer for Leaflet has it too. `--rnk-map-zone-opacity` and `--rnk-map-zone-white` are new CSS variables.

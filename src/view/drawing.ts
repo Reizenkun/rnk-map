@@ -1,15 +1,16 @@
 /**
- * The drawing of the world for one map: the canvas with the ground, the zones and the route, and the names over it. The
- * canvas stands still in the page, and each view is drawn anew. Nothing runs while the view rests.
+ * The drawing of the world for one map: the canvas with the ground, the zones, the route and the postal codes, and the names
+ * over it. The canvas stands still in the page, and each view is drawn anew. Nothing runs while the view rests.
  */
 import type { MapFiles } from '../data/files.ts';
 import type { GroundMesh } from '../data/ground-file.ts';
 import type { Point, PostalMode } from '../api.ts';
 import type { NameData, PostalCode } from '../data/name-files.ts';
 import { readColours, readZoneColours } from '../ground/colours.ts';
-import { Renderer } from '../ground/renderer.ts';
+import { Renderer, type Scene } from '../ground/renderer.ts';
 import { packZones, type Shape, type Zones } from '../ground/zones.ts';
-import { NameChoice, namesOf, postalNamesOf } from '../names/choice.ts';
+import { NameChoice, namesOf, postalNameOf, type MapName, type MeasureText } from '../names/choice.ts';
+import { CodeLayer } from '../names/code-layer.ts';
 import type { Language } from '../names/language.ts';
 import { NameLayer } from '../names/name-layer.ts';
 import { plotText, type PostalCodes } from '../names/postals.ts';
@@ -46,6 +47,7 @@ interface Surface {
   readonly canvas: HTMLCanvasElement;
   readonly gl: WebGL2RenderingContext;
   readonly renderer: Renderer;
+  readonly codeLayer: CodeLayer;
   /** Removes the listeners. */
   readonly listeners: AbortController;
 }
@@ -67,14 +69,18 @@ export class Drawing {
   #names: NameChoice | null = null;
   #postalMode: PostalMode;
   #codes = NO_CODES;
-  /** The codes that stand on the map. */
-  #writtenCodes = NO_CODES;
+  /** The codes that stand on the map where there is room, each as a name. */
+  #writtenCodes: ReadonlyMap<PostalCode, MapName> = new Map();
+  /** Whether the picture on the canvas holds codes. */
+  #hasCodes = false;
   /** The code and the street at a place, while the codes are on `hover`. */
   #plotAt: ((place: Point) => string) | null = null;
   #hover: Hover | null = null;
   #state: 'waiting' | 'reading' | 'open' | 'over' = 'waiting';
   #hasOpened = false;
   #isAtRest = true;
+  /** Whether a new view has come since the last frame of a fade. */
+  #hasMoved = false;
   #restTimer: ReturnType<typeof setTimeout> | undefined;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
   #frameId = 0;
@@ -114,13 +120,15 @@ export class Drawing {
       return;
     }
     this.#isAtRest = false;
+    this.#hasMoved = true;
     clearTimeout(this.#restTimer);
     this.#restTimer = setTimeout(() => {
       this.#isAtRest = true;
       this.#drawNames();
+      this.#drawCodes();
     }, REST_MS);
-    this.#drawGround();
     this.#drawNames();
+    this.#drawGround();
   }
 
   /** The line of the route from the next `place` on. */
@@ -132,15 +140,19 @@ export class Drawing {
   setLanguage(language: Language): void {
     this.#language = language;
     if (this.#nameData === null) return;
+    this.#names = new NameChoice(namesOf(this.#nameData, language, this.#createMeasure()));
+    this.#names.setCodes([...this.#writtenCodes.values()]);
+    this.#drawNames();
+    this.#drawCodes();
+  }
+
+  #createMeasure(): MeasureText {
     const family = getComputedStyle(this.#options.names).fontFamily;
     const context = document.createElement('canvas').getContext('2d')!;
-    const measure = (font: string, text: string): number => {
+    return (font, text) => {
       context.font = `${font} ${family}`;
       return context.measureText(text).width;
     };
-    const names = [...namesOf(this.#nameData, language, measure), ...postalNamesOf(this.#writtenCodes, measure)];
-    this.#names = new NameChoice(names);
-    this.#drawNames();
   }
 
   setPostals(mode: PostalMode): void {
@@ -163,10 +175,19 @@ export class Drawing {
     this.#codes = codes;
     this.#plotAt = roads && ((place) => plotText(this.#codes, roads, this.#language!, place));
     this.#renewHover();
-    const written = mode === 'always' ? codes : NO_CODES;
-    if (written === this.#writtenCodes) return;
-    this.#writtenCodes = written;
-    this.setLanguage(this.#language!);
+    this.#writeCodes(mode === 'always' ? codes : NO_CODES);
+  }
+
+  /** A code that stays keeps its name, so only the others come and go. */
+  #writeCodes(codes: readonly PostalCode[]): void {
+    const measure = this.#createMeasure();
+    const old = this.#writtenCodes;
+    this.#writtenCodes = new Map(codes.map((code) => [code, old.get(code) ?? postalNameOf(code, measure)]));
+    const names = [...this.#writtenCodes.values()];
+    this.#names!.setCodes(names);
+    this.#surface?.codeLayer.learn(names);
+    this.#drawNames();
+    this.#drawCodes();
   }
 
   /** The label at the cursor changes, or it is not there any more when nothing can write into it. */
@@ -198,6 +219,7 @@ export class Drawing {
     if (this.#surface === null) return;
     this.#zones = null;
     this.#surface.renderer.setColours(readColours(this.#options.ground));
+    this.#surface.codeLayer.repaint();
     this.#drawGround();
   }
 
@@ -254,8 +276,11 @@ export class Drawing {
       throw new Error('RNK Map needs WebGL2, and this browser has none. Check that hardware acceleration is on');
     }
     let renderer: Renderer;
+    let codeLayer: CodeLayer;
     try {
       renderer = new Renderer(gl, mesh, colours);
+      codeLayer = new CodeLayer(gl, this.#options.names);
+      codeLayer.learn([...this.#writtenCodes.values()]);
     } catch (error) {
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       throw error;
@@ -274,15 +299,15 @@ export class Drawing {
     );
     this.#watchPixelRatio(signal);
     this.#options.ground.append(canvas);
-    return { canvas, gl, renderer, listeners };
+    return { canvas, gl, renderer, codeLayer, listeners };
   }
 
   /** The window moved to a screen of another density, or the zoom of the page changed. A query matches one value only. */
   #watchPixelRatio(signal: AbortSignal): void {
     const query = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
     const follow = (): void => {
-      this.#drawGround();
       this.#drawNames();
+      this.#drawGround();
       this.#watchPixelRatio(signal);
     };
     query.addEventListener('change', follow, { once: true, signal });
@@ -304,7 +329,7 @@ export class Drawing {
 
   #drawGround(): void {
     if (this.#surface === null || this.#view === null) return;
-    const { canvas, renderer } = this.#surface;
+    const { canvas, renderer, codeLayer } = this.#surface;
     const pixelRatio = devicePixelRatio;
     const width = Math.max(1, Math.round(this.#view.width * pixelRatio));
     const height = Math.max(1, Math.round(this.#view.height * pixelRatio));
@@ -320,7 +345,16 @@ export class Drawing {
     if (this.#zones !== this.#options.zones.sorted) this.#fillZones(renderer);
     this.#litZone = this.#zoneAtCursor();
     const litZone = this.#options.zones.sorted.findIndex((zone) => zone === this.#litZone);
-    renderer.draw({ view: this.#view, width, height, pixelRatio, litZone });
+    const scene: Scene = { view: this.#view, width, height, pixelRatio, litZone };
+    renderer.draw(scene);
+    if (this.#names === null) return;
+    codeLayer.draw(scene, this.#names.shownCodes, this.#isAtRest);
+    this.#hasCodes = this.#names.shownCodes.size > 0;
+  }
+
+  /** The codes have changed, and the view has not. They are a part of the picture, so it is drawn anew. */
+  #drawCodes(): void {
+    if (this.#hasCodes || (this.#names?.shownCodes.size ?? 0) > 0) this.#drawGround();
   }
 
   #fillZones(renderer: Renderer): void {
@@ -329,7 +363,7 @@ export class Drawing {
     this.#renewHover();
   }
 
-  /** Draws the names over the present picture. A fade asks for the next frame, and the canvas keeps its picture. */
+  /** Draws the names over the present picture. A fade asks for the next frame, and a canvas without codes keeps its picture. */
   #drawNames(): void {
     if (this.#names === null || this.#view === null || this.#surface === null) return;
     this.#names.follow(this.#view, this.#isAtRest);
@@ -339,6 +373,9 @@ export class Drawing {
       this.#frameId = 0;
       this.#names?.step(nowMs);
       this.#drawNames();
+      // A view that moves draws the codes in each of its frames.
+      if (!this.#hasMoved) this.#drawCodes();
+      this.#hasMoved = false;
     });
   }
 }

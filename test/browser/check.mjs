@@ -314,6 +314,49 @@ async function coloursAt(points) {
 
 const zoomOfBox = () => document.querySelector('.rnk-map-box').dataset.zoom;
 
+/** The postal codes are a part of the picture, so the checks give them a colour that is nowhere else. */
+const CODE_COLOUR = '#f0f';
+
+/** Opens a map that shows its postal codes in this colour. */
+async function openCodes(options) {
+  await openMap({ zoom: 6, postals: 'always', ...options });
+  await browser.run(async (colour) => {
+    await map.ready;
+    document.getElementById('map').style.setProperty('--rnk-map-name-postal', colour);
+    map.setTheme('dark');
+  }, CODE_COLOUR);
+  await pause(900);
+}
+
+/** The letters of the postal codes in a part of the screen: their middle, and how much of the colour is there. */
+async function codesIn(left = 0, top = 0, width = 1280, height = 720) {
+  const picture = (await browser.picture()).toString('base64');
+  return browser.run(
+    async (picture, left, top, width, height) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${picture}`;
+      await image.decode();
+      const context = new OffscreenCanvas(width, height).getContext('2d');
+      context.drawImage(image, -left, -top);
+      const { data } = context.getImageData(0, 0, width, height);
+      const places = [];
+      let colour = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const more = data[i] - data[i + 1];
+        if (more < 90) continue;
+        places.push(left + ((i / 4) % width) + 0.5);
+        colour += more;
+      }
+      return { middle: (Math.min(...places) + Math.max(...places)) / 2, colour };
+    },
+    picture,
+    left,
+    top,
+    width,
+    height,
+  );
+}
+
 // The page is 1152 x 648 pixels in the middle of the screen, so its middle is that of the screen.
 const SHOP = { id: 'blip:1', x: 304, y: -1500, sprite: 52, color: 2, label: '24/7', category: 'shops' };
 const GANG = {
@@ -1538,24 +1581,24 @@ await check('a drag moves the sheet with the names, and not each name', async ()
 await check('a name that comes later is as sharp as one of the first picture', async () => {
   await openMap(START);
   await browser.run(() => map.ready);
-  const codes = await readData('postals.json');
-  const [, x, y] = codes[Math.floor(codes.length / 2)];
-  // Only the codes: the box of a turned name can hold a part of another name.
+  const { places } = await readData('labels.json');
+  const { x, y } = places.find(({ kind }) => kind === 'city');
+  // The box of a turned name can hold a part of another name.
   const lookFrom = async (zoom) => {
-    await openMap({ center: { x, y }, zoom, postals: 'always' });
+    await openMap({ center: { x, y }, zoom });
     await browser.run(() => map.ready);
     await waitFor(() => document.querySelector('.rnk-map-name'));
-    await browser.run(() => map.setView(map.getView().center, 6));
+    await browser.run(() => map.setView(map.getView().center, 5.5));
     await pause(1200);
     const names = await browser.run(() =>
-      [...document.querySelectorAll('.rnk-map-name-postal')].map((name) => {
+      [...document.querySelectorAll('.rnk-map-name:not(.rnk-map-name-road)')].map((name) => {
         const { left, top, width, height } = name.firstElementChild.getBoundingClientRect();
         return { key: name.textContent + name.style.transform, box: [left, top, width, height] };
       }),
     );
     return { names, picture: (await browser.picture()).toString('base64') };
   };
-  const [first, later] = [await lookFrom(6), await lookFrom(5)];
+  const [first, later] = [await lookFrom(5.5), await lookFrom(4.5)];
   const boxes = later.names
     .filter(({ key }) => first.names.some((name) => name.key === key))
     .map(({ box }) => box)
@@ -1584,26 +1627,32 @@ await check('a name that comes later is as sharp as one of the first picture', a
   assert.ok(Math.max(...differences) < 13, `differences of the letters: ${differences}`);
 });
 
-await check('the postal codes stand on the map only near, and only when they are asked for', async () => {
+await check('the postal codes stand on the map only when they are asked for, and come and go smoothly', async () => {
   await openMap(START);
   const [[, x, y]] = await readData('postals.json');
-  await browser.run(
-    async (center) => {
-      await map.ready;
-      map.setView(center, 6);
-    },
-    { x, y },
-  );
-  await pause(900);
-  assert.equal(await browser.run(() => document.querySelectorAll('.rnk-map-name-postal').length), 0);
-  await browser.run(() => map.setPostals('always'));
-  await waitFor(() => document.querySelector('.rnk-map-name-postal'));
-  await browser.run((center) => map.setView(center, 4), { x, y });
-  await waitFor(() => document.querySelector('.rnk-map-name-postal') === null);
-  await browser.run((center) => map.setView(center, 6), { x, y });
-  await waitFor(() => document.querySelector('.rnk-map-name-postal'));
-  await browser.run(() => map.setPostals('off'));
-  await waitFor(() => document.querySelector('.rnk-map-name-postal') === null);
+  await openCodes({ center: { x, y }, postals: 'off' });
+  assert.equal((await codesIn()).colour, 0);
+  // Each step of a fade is a picture of its own. This waits until the map rests, and answers how many there were.
+  const drawsOf = async (act, ...values) => {
+    const before = await browser.run(() => seen.draws);
+    await browser.run(act, ...values);
+    for (let [last, now] = [null, before]; now !== last;) {
+      await pause(300);
+      [last, now] = [now, await browser.run(() => seen.draws)];
+    }
+    return (await browser.run(() => seen.draws)) - before;
+  };
+  assert.ok((await drawsOf(() => map.setPostals('always'))) > 6);
+  const near = await codesIn();
+  assert.ok(near.colour > 0);
+
+  // Also far away, and back again they are as sharp as before.
+  await drawsOf((center) => map.setView(center, 2), { x, y });
+  assert.ok((await codesIn()).colour > 0);
+  await drawsOf((center) => map.setView(center, 6), { x, y });
+  assert.deepEqual(await codesIn(), near);
+  assert.ok((await drawsOf(() => map.setPostals('off'))) > 6);
+  assert.equal((await codesIn()).colour, 0);
 });
 
 await check(
@@ -1657,21 +1706,18 @@ await check(
 
 await check('a postal code of your own shows on the map and under the cursor, also after a move', async () => {
   // Over the sea, where no other name takes the place.
-  await openMap({ center: { x: 3000, y: -3000 }, zoom: 6, postals: 'always' });
-  await browser.run(() => map.ready);
-  const place = () => {
-    const name = [...document.querySelectorAll('.rnk-map-name-postal')].find(
-      ({ textContent }) => textContent === 'LS-1',
-    );
-    return name?.getBoundingClientRect().left ?? null;
+  await openCodes({ center: { x: 3000, y: -3000 } });
+  const write = async (place) => {
+    await browser.run((place) => map.setPostal('LS-1', place), place);
+    await pause(500);
+    return [await codesIn(610, 340, 55, 40), await codesIn(665, 340, 55, 40)];
   };
-  await browser.run(() => map.setPostal('LS-1', { x: 3000, y: -3000 }));
-  await waitFor(place);
-  near(await browser.run(place), 640, 1);
+  const [first] = await write({ x: 3000, y: -3000 });
+  near(first.middle, 640, 2);
   // 40 metres are 53 pixels here.
-  await browser.run(() => map.setPostal('LS-1', { x: 3040, y: -3000 }));
-  await pause(300);
-  near(await browser.run(place), 693, 1);
+  const [old, moved] = await write({ x: 3040, y: -3000 });
+  assert.equal(old.colour, 0);
+  near(moved.middle, 693, 2);
   await browser.run(() => map.setPostals('hover'));
   await waitFor(() => document.querySelector('.rnk-map-hover'));
   await move(693, 360);
@@ -1715,8 +1761,13 @@ await check('the layer for Leaflet has the postal codes too, and no label over i
   assert.match(await browser.run(labelText), new RegExp(`^${code}, .+`));
   await move(...button);
   assert.equal(await browser.run(labelText), '');
-  await browser.run(() => layer.setPostals('always'));
-  await waitFor(() => leaflet.getContainer().querySelector('.rnk-map-name-postal'));
+  assert.equal((await codesIn()).colour, 0);
+  await browser.run((colour) => {
+    leaflet.getContainer().style.setProperty('--rnk-map-name-postal', colour);
+    layer.setPostals('always');
+  }, CODE_COLOUR);
+  await pause(600);
+  assert.ok((await codesIn()).colour > 0);
   assert.equal(await browser.run(() => leaflet.getContainer().querySelector('.rnk-map-hover')), null);
 });
 

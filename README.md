@@ -36,19 +36,19 @@ Take the zip of the release and not the source code of this page: the source cod
 
 They are in `config.lua`.
 
-| Setting             | Default   |                                                                                                                                                                             |
-| ------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Standalone`        | `true`    | `false`: no command and no key. Use this when only your other resources need the map.                                                                                       |
-| `Command`           | `'map'`   | The chat command.                                                                                                                                                           |
-| `Key`               | `'F7'`    | The key. Each player can change it in the settings of the game. `false`: no key.                                                                                            |
-| `Language`          | `'en'`    | `'en'`, `'ru'` or [your own](docs/language.md).                                                                                                                             |
-| `Theme`             | `'dark'`  | `'dark'` or `'light'`.                                                                                                                                                      |
-| `Zoom`              | `4.5`     | The zoom when the map opens.                                                                                                                                                |
-| `Postals`           | `'hover'` | `'hover'`: the postal code and the street under the cursor. `'always'`: all codes stand on the map when it is near enough. `'off'`: none, and the search finds places only. |
-| `ClickSetsWaypoint` | `true`    | A click sets the waypoint of the game.                                                                                                                                      |
-| `Blips`             | `true`    | The map shows [the blips of the game](#blips-and-markers). `false`: none.                                                                                                   |
-| `BlipCategories`    | `{}`      | [Your own groups](#groups) for the blips.                                                                                                                                   |
-| `Interval`          | `100`     | Milliseconds between two positions of the player, only while the map is open.                                                                                               |
+| Setting             | Default   |                                                                                                                                                                                                  |
+| ------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Standalone`        | `true`    | `false`: no command and no key. Use this when only your other resources need the map.                                                                                                            |
+| `Command`           | `'map'`   | The chat command.                                                                                                                                                                                |
+| `Key`               | `'F7'`    | The key. Each player can change it in the settings of the game. `false`: no key.                                                                                                                 |
+| `Language`          | `'en'`    | `'en'`, `'ru'` or [your own](docs/language.md).                                                                                                                                                  |
+| `Theme`             | `'dark'`  | `'dark'` or `'light'`.                                                                                                                                                                           |
+| `Zoom`              | `4.5`     | The zoom when the map opens.                                                                                                                                                                     |
+| `Postals`           | `'hover'` | `'hover'`: the postal code and the street under the cursor. `'always'`: the codes stand on the map, far away some of them and near all of them. `'off'`: none, and the search finds places only. |
+| `ClickSetsWaypoint` | `true`    | A click sets the waypoint of the game.                                                                                                                                                           |
+| `Blips`             | `true`    | The map shows [the blips of the game](#blips-and-markers). `false`: none.                                                                                                                        |
+| `BlipCategories`    | `{}`      | [Your own groups](#groups) for the blips.                                                                                                                                                        |
+| `Interval`          | `100`     | Milliseconds between two positions of the player, only while the map is open.                                                                                                                    |
 
 ## Blips and markers
 
@@ -351,7 +351,7 @@ Every function is in [docs/api.md](docs/api.md).
 The map knows 1,688 postal codes. They are off until you ask for them:
 
 ```js
-// 'hover': the code and the street under the cursor. 'always': the codes stand on the map from about zoom 5. 'off': none.
+// 'hover': the code and the street under the cursor. 'always': the codes stand on the map, far away some of them. 'off': none.
 const map = createMap(element, { postals: 'always' });
 map.setPostals('hover');
 

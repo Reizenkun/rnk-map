@@ -107,3 +107,40 @@ void main() {
   o_colour = u_colour * min(clamp(v_half + 0.5 - far, 0.0, 1.0), 2.0 * v_half);
 }
 `;
+
+/** The pictures in one row of the sheet with the characters of the postal codes. */
+export const SHEET_COLUMNS = 16;
+
+/** One instance is one character. At rest each code stands on whole pixels, so its letters are sharp. */
+export const CODE_VERTEX = `${CAMERA}
+layout(location = 0) in vec2 a_place;
+layout(location = 1) in vec3 a_character;
+uniform sampler2D u_sheet;
+uniform bool u_isAtRest;
+uniform vec2 u_picture;
+uniform float u_top;
+uniform float u_growth;
+uniform float u_first;
+out vec2 v_place;
+out float v_opacity;
+void main() {
+  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  vec2 middle = toPx(a_place);
+  if (u_isAtRest) middle = floor(middle + u_halfPx + 0.5) - u_halfPx;
+  vec2 off = vec2(a_character.x, u_top) + vec2(corner.x, -corner.y) * u_picture;
+  gl_Position = toClip(middle + off * u_growth);
+  int number = int(a_character.y + u_first);
+  vec2 picture = vec2(number % ${SHEET_COLUMNS}, number / ${SHEET_COLUMNS});
+  v_place = (picture + corner) * u_picture / vec2(textureSize(u_sheet, 0));
+  v_opacity = a_character.z;
+}
+`;
+
+export const CODE_FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D u_sheet;
+in vec2 v_place;
+in float v_opacity;
+out vec4 o_colour;
+void main() { o_colour = texture(u_sheet, v_place) * v_opacity; }
+`;

@@ -173,10 +173,6 @@
   color: var(--rnk-map-name-nature);
 }
 
-.rnk-map-name-postal span {
-  color: var(--rnk-map-name-postal);
-}
-
 /* The labels at the cursor have the colours of a name and of the light around it. They come and go smoothly. */
 .rnk-map-hover,
 .rnk-map-label-on-hover .rnk-map-label {

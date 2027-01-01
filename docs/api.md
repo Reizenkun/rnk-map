@@ -136,7 +136,7 @@ In `nextTurn`, `at` is the place of the turn, `distance` the metres to it and `s
 | `map.setPostal(code, place)`     | Adds a code of your own to this map, or moves the code with the same text. `null` removes it. Without a `place` the code is again as in the file. |
 
 - `'hover'` shows the code and the nearest street in a small label at the cursor, at every zoom. The label is not there while the map is dragged, for a finger, and more than 200 m away from the nearest code.
-- `'always'` writes the codes on the map from zoom 5.3. The names of streets and districts go before them.
+- `'always'` writes the codes on the map: far away some of them, near all of them. The other names go before them.
 
 `at` is the place of the code, `street` the nearest street in the language of the map, and `distance` the metres from the point to the code. `street` is empty when no street is within 200 m. Both functions work in each mode.
 

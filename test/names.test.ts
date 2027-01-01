@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { MapFiles } from '../src/data/files.ts';
 import { RoadGraph } from '../src/routes/road-graph.ts';
-import { NameChoice, chooseNames, growthOf, namesOf, postalNamesOf } from '../src/names/choice.ts';
+import { NameChoice, chooseNames, growthOf, namesOf, postalNameOf } from '../src/names/choice.ts';
 import { DEFAULT_LANGUAGE, LanguageChoice } from '../src/names/language.ts';
 import { PostalCodes, findPostal, nearestPostal, plotText } from '../src/names/postals.ts';
 import { scaleAt, type View } from '../src/view/view.ts';
@@ -116,14 +116,8 @@ test('a larger name takes more room', () => {
   assert.deepEqual([at(4, 60), at(7, 60), at(7, 110)], [2, 1, 2]);
 });
 
-test('the postal codes come near, and only where the names leave room', () => {
-  const codes = postalNamesOf(
-    [
-      ['8001', 0, 2],
-      ['8002', 300, 0],
-    ],
-    measure,
-  );
+test('the postal codes stand where the names leave room', () => {
+  const codes = [postalNameOf(['8001', 0, 2], measure), postalNameOf(['8002', 300, 0], measure)];
   const names = [...namesOf(DATA, DEFAULT_LANGUAGE, measure), ...codes];
   const codesAt = (zoom: number): string[] =>
     [...chooseNames(names, viewAt(0, 0, zoom), () => false)]
@@ -131,7 +125,14 @@ test('the postal codes come near, and only where the names leave room', () => {
       .map(({ lines }) => lines[0]);
 
   // The name of the district stands on the first code until it goes.
-  assert.deepEqual([codesAt(4.5), codesAt(5.5), codesAt(6)], [[], ['8002'], ['8001', '8002']]);
+  assert.deepEqual([codesAt(4.5), codesAt(5.5), codesAt(6)], [['8002'], ['8002'], ['8001', '8002']]);
+});
+
+test('far away some of the postal codes stand for all, with more room around them', () => {
+  // A code each 150 metres: 49 pixels at zoom 4, and half of that with each step away.
+  const codes = Array.from({ length: 21 }, (_, i) => postalNameOf([String(8000 + i), (i - 10) * 150, 0], measure));
+  const countAt = (zoom: number): number => chooseNames(codes, viewAt(0, 0, zoom), () => false).size;
+  assert.deepEqual([4, 3, 2].map(countAt), [21, 7, 4]);
 });
 
 test('the nearest postal code, the place of a code, and the text under the cursor', () => {

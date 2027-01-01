@@ -32,8 +32,12 @@ export const NAME_STYLES: Readonly<Record<NameKind, NameStyle>> = {
   road: { weight: 500, sizePx: 10.5, lineHeightPx: 13, growth: 2.2, rank: 10 },
   postal: { weight: 500, sizePx: 10, lineHeightPx: 11, growth: 1.6, rank: 100 },
 };
-/** The postal codes come at this zoom: farther away they cover the map. */
-const POSTAL_ZOOM = 5.3;
+/**
+ * From this zoom on each postal code stands on the map that has room there. Farther away the codes keep a distance around
+ * them, which grows by so many pixels with each step of the zoom: some of them show where the others are.
+ */
+const POSTAL_ZOOM = 4;
+const POSTAL_GAP_PX = 10;
 /** The names of districts go at this zoom: nearer than this the view holds only a few streets. */
 const DISTRICT_ZOOM = 5.75;
 /** Between these zooms the names grow. */
@@ -79,7 +83,7 @@ export interface MapName {
 }
 
 /** How large a name is in a view, as a multiple of its size in `NAME_STYLES`. */
-export function growthOf({ kind, roadM }: MapName, { zoom, scaleY }: View): number {
+export function growthOf({ kind, roadM }: Pick<MapName, 'kind' | 'roadM'>, { zoom, scaleY }: View): number {
   const { growth, sizePx } = NAME_STYLES[kind];
   const share = Math.min(1, Math.max(0, (zoom - SMALL_ZOOM) / (LARGE_ZOOM - SMALL_ZOOM)));
   return Math.max(1, Math.min(growth ** share, (roadM * scaleY * ROAD_SHARE) / sizePx));
@@ -144,22 +148,21 @@ export function namesOf(data: NameData, language: Language, measure: MeasureText
   return [...places, ...spots].sort((a, b) => a.rank - b.rank);
 }
 
-/** The postal codes as names of the map. They come after all others, so they take only the room that is left. */
-export function postalNamesOf(codes: readonly PostalCode[], measure: MeasureText): MapName[] {
+/** A postal code as a name of the map. It comes after all others, so it takes only the room that is left. */
+export function postalNameOf([code, x, y]: PostalCode, measure: MeasureText): MapName {
   const rank = NAME_STYLES.postal.rank * 100;
-  return codes.map(([code, x, y]) => {
-    const zooms = { fromZoom: POSTAL_ZOOM, untilZoom: Infinity };
-    const widthPx = measure(fontOf('postal'), code) + 6;
-    return { kind: 'postal', street: null, x, y, angle: 0, ...zooms, lines: [code], widthPx, roadM: Infinity, rank };
-  });
+  const zooms = { fromZoom: 0, untilZoom: Infinity };
+  const widthPx = measure(fontOf('postal'), code) + 6;
+  return { kind: 'postal', street: null, x, y, angle: 0, ...zooms, lines: [code], widthPx, roadM: Infinity, rank };
 }
 
 /** The room of a name. A slanting one takes a row of small boxes, so two names can cross at a corner. */
-function boxesOf(name: MapName, { left, top }: Spot, growth: number): NameBox[] {
+function boxesOf(name: MapName, { left, top }: Spot, growth: number, zoom: number): NameBox[] {
   const widthPx = name.widthPx * growth;
   if (name.angle === 0) {
-    const halfHeight = (NAME_STYLES[name.kind].lineHeightPx * name.lines.length * growth) / 2 + 2;
-    return [{ left, top, halfWidth: widthPx / 2 + 2, halfHeight }];
+    const gap = 2 + (name.kind === 'postal' ? Math.max(0, POSTAL_ZOOM - zoom) * POSTAL_GAP_PX : 0);
+    const halfHeight = (NAME_STYLES[name.kind].lineHeightPx * name.lines.length * growth) / 2 + gap;
+    return [{ left, top, halfWidth: widthPx / 2 + gap, halfHeight }];
   }
   const angle = (name.angle * Math.PI) / 180;
   const count = Math.max(1, Math.round(name.widthPx / SLANT_BOX_PX));
@@ -191,7 +194,7 @@ export function chooseNames(names: readonly MapName[], view: View, isShown: (nam
       others.some(({ left, top }) => Math.hypot(left - spot.left, top - spot.top) < STREET_GAP_PX * Math.sqrt(growth))
     )
       continue;
-    const boxes = boxesOf(name, spot, growth);
+    const boxes = boxesOf(name, spot, growth, view.zoom);
     if (boxes.some((box) => taken.some((other) => isOverlap(box, other)))) continue;
     taken.push(...boxes);
     if (name.street !== null) streets.set(name.street, [...others, spot]);
@@ -203,20 +206,33 @@ export function chooseNames(names: readonly MapName[], view: View, isShown: (nam
 /** The names on the screen now, each with its fade. */
 export class NameChoice {
   readonly #names: readonly MapName[];
+  #codes: readonly MapName[] = [];
   readonly #shown = new Map<MapName, Fade>();
-  /** The view of the last choice. */
+  readonly #shownCodes = new Map<MapName, Fade>();
+  /** The view of the last choice, `null` when the codes have changed since. */
   #chosenAt: View | null = null;
+  #isFirst = true;
 
   constructor(names: readonly MapName[]) {
     this.#names = names;
   }
 
+  /** All but the postal codes. */
   get shown(): ReadonlyMap<MapName, Fade> {
     return this.#shown;
   }
 
+  get shownCodes(): ReadonlyMap<MapName, Fade> {
+    return this.#shownCodes;
+  }
+
   get isFading(): boolean {
-    return [...this.#shown.values()].some((fade) => !fade.isOver);
+    return [...this.#shown.values(), ...this.#shownCodes.values()].some((fade) => !fade.isOver);
+  }
+
+  setCodes(codes: readonly MapName[]): void {
+    this.#codes = codes;
+    this.#chosenAt = null;
   }
 
   /** Chooses anew when the view has changed enough, or after any change once the view rests. */
@@ -224,19 +240,25 @@ export class NameChoice {
     const last = this.#chosenAt;
     if (last !== null && (isAtRest ? last === view : !isFarFrom(last, view))) return;
     this.#chosenAt = view;
-    const chosen = chooseNames(this.#names, view, (name) => this.#shown.get(name)?.to === 1);
-    for (const [name, fade] of this.#shown) fade.turn(chosen.has(name) ? 1 : 0);
-    for (const name of chosen) {
-      // The names of the first picture are there at once.
-      if (!this.#shown.has(name)) this.#shown.set(name, new Fade(last === null ? 1 : 0, 1));
+    const chosen = chooseNames([...this.#names, ...this.#codes], view, (name) => this.#shown.get(name)?.to === 1);
+    for (const shown of [this.#shown, this.#shownCodes]) {
+      for (const [name, fade] of shown) fade.turn(chosen.has(name) ? 1 : 0);
     }
+    for (const name of chosen) {
+      const shown = name.kind === 'postal' ? this.#shownCodes : this.#shown;
+      // The names of the first picture are there at once.
+      if (!shown.has(name)) shown.set(name, new Fade(this.#isFirst ? 1 : 0, 1));
+    }
+    this.#isFirst = false;
   }
 
   /** One frame of every fade. A name that has faded out leaves. */
   step(nowMs: number): void {
-    for (const [name, fade] of this.#shown) {
-      if (!fade.isOver) fade.step(nowMs);
-      if (fade.isOver && fade.to === 0) this.#shown.delete(name);
+    for (const shown of [this.#shown, this.#shownCodes]) {
+      for (const [name, fade] of shown) {
+        if (!fade.isOver) fade.step(nowMs);
+        if (fade.isOver && fade.to === 0) shown.delete(name);
+      }
     }
   }
 }
