@@ -37,6 +37,20 @@ test('a circle is round to a hundredth of its size, and its surface has no gap',
   assert.equal(triangles.length / 3, ring.length / 2 - 2);
 });
 
+test('the shape is that of the field with a value: a page can fill a zone from its settings', () => {
+  const none = undefined;
+  const same = (given: Zone, plain: Zone): void =>
+    assert.deepEqual(zonesOf({ a: given }).sorted[0], zonesOf({ a: plain }).sorted[0]);
+  const [middle, sides] = [
+    { x: 10, y: 20 },
+    { width: 200, height: 60 },
+  ];
+  same({ ...middle, radius: 50, points: none, width: none }, { ...middle, radius: 50 });
+  same({ ...middle, ...sides, points: none, radius: none, heading: none }, { ...middle, ...sides });
+  const points = pointsOf(...NOTCHED);
+  same({ x: none, y: none, points, radius: none, width: none }, { points });
+});
+
 test('the surface of a shape with a notch leaves the notch open, whichever way its points run', () => {
   const back = pointsOf(...NOTCHED).reverse();
   for (const points of [pointsOf(...NOTCHED), back, [...back, back[0]]]) {

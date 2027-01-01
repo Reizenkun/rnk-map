@@ -28,9 +28,14 @@ export interface PackedZones {
   readonly indices: Uint32Array<ArrayBuffer>;
 }
 
+/** A field without a value does not count: a page can fill a zone from settings that have them all. */
+function has<K extends string>(zone: Zone, field: K): zone is Extract<Zone, Record<K, unknown>> {
+  return (zone as Partial<Record<K, unknown>>)[field] !== undefined;
+}
+
 function ringOf(zone: Zone): number[] {
-  if ('points' in zone) return zone.points.flatMap(({ x, y }) => [x, y]);
-  if ('radius' in zone) {
+  if (has(zone, 'points')) return zone.points.flatMap(({ x, y }) => [x, y]);
+  if (has(zone, 'radius')) {
     return Array.from({ length: CIRCLE_POINTS }, (_, i) => (i / CIRCLE_POINTS) * 2 * Math.PI).flatMap((angle) => [
       zone.x + zone.radius * Math.cos(angle),
       zone.y + zone.radius * Math.sin(angle),
