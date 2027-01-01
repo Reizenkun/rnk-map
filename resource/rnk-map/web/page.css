@@ -1,25 +1,82 @@
 /* The page around the map. The colours of the map itself are variables in rnk-map.css. */
 :root {
-  --ground: rgba(24, 27, 33, 0.94);
-  --edge: rgba(255, 255, 255, 0.1);
-  --ink: #f2f3f5;
-  --soft-ink: #a9afba;
+  /* Grounds, from the lowest one up: a panel or a button on the map, a group of rows in a panel, and a name on the map */
+  --ground-panel: #1c1d21;
+  --ground-group: #292a2f;
+  --ground-name: #3c3d44;
+
+  /* Fills over each ground: shares of one grey. Under the cursor, pressed and selected, from weak to strong. */
+  --fill-hover: rgba(128, 132, 145, 0.16);
+  --fill-pressed: rgba(128, 132, 145, 0.28);
+  --fill-selected: rgba(128, 132, 145, 0.36);
+
+  /* A tile or a check box whose places show, and one whose places are hidden */
+  --fill-on: rgba(128, 132, 145, 0.28);
+  --fill-off: rgba(0, 0, 0, 0.3);
+
+  /* Texts and icons, from strong to weak: shares of one ink. The first one is also for what is on. */
+  --text-primary: #f3f4f8;
+  --text-secondary: rgba(235, 238, 248, 0.6);
+  --text-tertiary: rgba(235, 238, 248, 0.4);
+
+  /* A line between groups, the edge of a panel, and the shadows of what floats over the map */
+  --separator: rgba(128, 132, 145, 0.28);
+  --edge: rgba(255, 255, 255, 0.09);
+  --shadow-panel: 0 10px 24px -12px rgba(0, 0, 0, 0.55);
+  --shadow-name: 0 2px 10px rgba(0, 0, 0, 0.45);
+
+  /* As on the map: the pin of a marker without a picture, and a white zone. Nobody sees white on a light ground. */
+  --pin: #e5484d;
+  --white-zone: #ffffff;
+
+  /* Corners: each one fits into the next one. */
+  --corner-check: 6px;
+  --corner-tile: 8px;
+  --corner-group: 12px;
+  --corner-panel: 16px;
+
+  /* Movement: of what opens, and of what answers to the cursor */
+  --opening: 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --answer: 120ms ease-out;
 }
 
 #page[data-theme='light'] {
-  --ground: rgba(255, 255, 255, 0.95);
-  --edge: rgba(0, 0, 0, 0.1);
-  --ink: #1b1d21;
-  --soft-ink: #646a75;
+  --ground-panel: #f2f2f7;
+  --ground-group: #ffffff;
+  --ground-name: #f2f2f7;
+
+  --fill-hover: rgba(118, 122, 135, 0.1);
+  --fill-pressed: rgba(118, 122, 135, 0.18);
+  --fill-selected: rgba(118, 122, 135, 0.24);
+
+  --fill-on: rgba(118, 122, 135, 0.14);
+  --fill-off: rgba(60, 62, 72, 0.22);
+
+  --text-primary: #17181c;
+  --text-secondary: rgba(60, 62, 72, 0.72);
+  --text-tertiary: rgba(60, 62, 72, 0.52);
+
+  --separator: rgba(60, 62, 72, 0.18);
+  --edge: rgba(0, 0, 0, 0.09);
+  --shadow-panel: 0 10px 24px -12px rgba(20, 24, 40, 0.4);
+  --shadow-name: 0 2px 10px rgba(20, 24, 40, 0.28);
+
+  --white-zone: #8a9099;
 }
 
 body {
   margin: 0;
   overflow: hidden;
   font:
-    15px/1.35 'Segoe UI',
+    15px/20px 'Segoe UI Variable Text',
+    'Segoe UI',
     system-ui,
     sans-serif;
+}
+
+[hidden],
+#glyphs {
+  display: none !important;
 }
 
 /* The game stays visible around the map. */
@@ -27,16 +84,9 @@ body {
   position: fixed;
   inset: 5vh 5vw;
   overflow: hidden;
-  color: var(--ink);
+  color: var(--text-primary);
   border-radius: 16px;
   box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
-}
-
-#page[hidden],
-#card[hidden],
-#search[hidden],
-#places[hidden] {
-  display: none;
 }
 
 #map {
@@ -44,205 +94,187 @@ body {
   inset: 0;
 }
 
-#card {
-  position: absolute;
-  bottom: 20px;
-  left: 20px;
-  display: flex;
-  gap: 24px;
-  align-items: center;
-  max-width: min(480px, calc(100% - 72px));
-  padding: 14px 14px 14px 20px;
-  background: var(--ground);
-  border: 1px solid var(--edge);
-  border-radius: 14px;
-}
-
-#turn {
-  display: block;
-  font-size: 17px;
-  font-weight: 600;
-}
-
-#rest {
-  color: var(--soft-ink);
-}
-
-/* Its list lies over the panel. */
-#search {
-  position: absolute;
-  z-index: 1;
-  top: 20px;
-  left: 20px;
-  width: 220px;
-  overflow: hidden;
-  background: var(--ground);
-  border: 1px solid var(--edge);
-  border-radius: 12px;
-}
-
-#search:focus-within {
-  border-color: var(--soft-ink);
-}
-
-#search label {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  height: 42px;
-  padding: 0 12px;
-}
-
-#search svg {
-  flex: none;
-  color: var(--soft-ink);
-}
-
-#code {
-  width: 100%;
+button {
   padding: 0;
   color: inherit;
   font: inherit;
-  background: none;
-  border: 0;
-  outline: none;
-}
-
-#code::placeholder {
-  color: var(--soft-ink);
-}
-
-/* The list goes when the player clicks elsewhere. The text in it says that there is no such code. */
-#codes {
-  padding: 8px 12px 12px;
-  color: var(--soft-ink);
-}
-
-#codes:empty,
-#search:not(:focus-within) #codes {
-  display: none;
-}
-
-#codes button {
-  display: block;
-  width: calc(100% + 16px);
-  margin: 0 -8px;
-  padding: 7px 8px;
-  overflow: hidden;
-  color: inherit;
   text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   background: none;
   border: 0;
-  border-radius: 8px;
-}
-
-#codes button:hover,
-#codes button:focus-visible {
-  background: var(--edge);
-}
-
-#codes strong {
-  margin-right: 8px;
-  color: var(--ink);
-}
-
-/* The panel stands under the search field and ends above the card. */
-#places {
-  position: absolute;
-  top: 74px;
-  bottom: 124px;
-  left: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: flex-start;
-  pointer-events: none;
-}
-
-#search[hidden] + #places {
-  top: 20px;
-}
-
-#fold {
-  display: flex;
-  flex: none;
-  gap: 8px;
-  align-items: center;
-  height: 42px;
-  padding: 0 14px 0 11px;
-  pointer-events: auto;
-}
-
-#categories {
-  box-sizing: border-box;
-  width: 222px;
-  min-height: 0;
-  padding: 6px;
-  overflow-y: auto;
-  background: var(--ground);
-  border: 1px solid var(--edge);
-  border-radius: 12px;
-  pointer-events: auto;
-}
-
-#fold[aria-expanded='false'] + #categories {
-  display: none;
-}
-
-#categories label {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 6px 8px;
-  color: var(--soft-ink);
-  border-radius: 8px;
   cursor: pointer;
 }
 
-#categories label:hover {
-  background: var(--edge);
+button:focus-visible {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: -2px;
 }
 
-#categories span {
-  flex: 1;
-  overflow: hidden;
-  color: var(--ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+::selection {
+  background: var(--fill-selected);
 }
 
-#categories input {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: #4c93ff;
+/* Panels, buttons and tiles ------------------------------------------------------------------------------------------------ */
+
+.panel {
+  box-sizing: border-box;
+  background: var(--ground-panel);
+  border: 1px solid var(--edge);
+  border-radius: var(--corner-panel);
+  box-shadow: var(--shadow-panel);
 }
 
-/* The picture of a blip or of a marker. It is smaller from far, so the pictures of a city do not cover each other. */
-.icon {
+/* The icons of the page, and not those of the map. */
+:where(.panel, .tile) svg {
   display: block;
-  width: 18px;
-  height: 18px;
-  object-fit: contain;
-}
-
-[data-zoom='3'] .icon {
+  flex: none;
   width: 22px;
   height: 22px;
+  fill: currentcolor;
 }
 
-:is([data-zoom='4'], [data-zoom='5'], [data-zoom='6'], [data-zoom='7']) .icon {
-  width: 28px;
-  height: 28px;
+.button {
+  --fill: transparent;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--text-secondary);
+  background: linear-gradient(var(--fill), var(--fill)) var(--ground-panel);
+  border-radius: var(--corner-group);
 }
 
-/* The pin of the waypoint stands over the blips. */
-.rnk-map-marker[data-id='waypoint'] {
-  z-index: 1;
+.button:hover {
+  --fill: var(--fill-hover);
+  color: var(--text-primary);
 }
+
+/* The list is open, or the map follows the player. */
+.button:is([aria-expanded='true'], [aria-pressed='true']) {
+  --fill: var(--fill-selected);
+  color: var(--text-primary);
+}
+
+.small-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--text-secondary);
+  border-radius: var(--corner-tile);
+}
+
+.small-button:hover {
+  color: var(--text-primary);
+  background: var(--fill-hover);
+}
+
+:is(.button, .small-button, .steps button) svg {
+  transition: transform var(--answer);
+}
+
+:is(.button, .small-button, .steps button):active svg {
+  transform: scale(0.84);
+}
+
+/* A tile with a picture. Its light lies over the dark ground, so to switch it only the opacity changes. */
+.tile {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--corner-tile);
+  isolation: isolate;
+  transition: transform var(--answer);
+}
+
+.tile::before,
+.tile::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: '';
+  background: var(--fill-on);
+  border-radius: inherit;
+}
+
+.tile::after {
+  background: var(--fill-off);
+  opacity: 0;
+}
+
+.tile::before,
+.tile::after,
+.tile > * {
+  transition: opacity var(--answer);
+}
+
+[data-on='false'] .tile::before {
+  opacity: 0;
+}
+
+[data-on='false'] .tile::after {
+  opacity: 1;
+}
+
+[data-on='false'] .tile > * {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+/* A check box is light with a mark while all or some of its types are on, and dark and empty while none is. */
+.check {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--corner-check);
+  transition: transform var(--answer);
+}
+
+.check::before,
+.check::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: var(--fill-on);
+  border-radius: inherit;
+}
+
+.check::after {
+  background: var(--fill-off);
+  opacity: 0;
+}
+
+[data-on='false'] .check::after {
+  opacity: 1;
+}
+
+.check svg {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+}
+
+.check::before,
+.check::after,
+.check svg {
+  transition: opacity var(--answer);
+}
+
+[data-on='false'] .check::before,
+[data-on='false'] .check svg,
+[data-on='true'] .check svg:last-child,
+[data-on='mixed'] .check svg:first-child {
+  opacity: 0;
+}
+
+/* The sides of the map ----------------------------------------------------------------------------------------------------- */
 
 #buttons {
   position: absolute;
@@ -250,50 +282,534 @@ body {
   right: 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
-button {
-  color: var(--ink);
+/* On the left: the search, the list under it, and at the bottom the card of the route. The map between them stays free. */
+#side {
+  position: absolute;
+  top: 20px;
+  bottom: 20px;
+  left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 320px;
+  pointer-events: none;
+}
+
+#side > * {
+  pointer-events: auto;
+}
+
+#bar {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+#search {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+  height: 44px;
+  padding: 0 5px 0 11px;
+  color: var(--text-secondary);
+  border-radius: var(--corner-group);
+}
+
+#search:focus-within {
+  border-color: var(--text-tertiary);
+}
+
+#code {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  color: var(--text-primary);
   font: inherit;
-  background: var(--ground);
-  border: 1px solid var(--edge);
-  border-radius: 12px;
-  cursor: pointer;
-}
-
-button:hover,
-button:focus-visible {
-  border-color: var(--soft-ink);
+  background: none;
+  border: 0;
   outline: none;
 }
 
-#clear {
-  flex: none;
-  padding: 8px 14px;
+#code::placeholder {
+  color: var(--text-secondary);
 }
 
-#buttons button {
-  display: grid;
-  place-items: center;
+#card {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  align-items: center;
+  margin-top: auto;
+  padding: 7px;
+}
+
+#card .tile {
+  width: 60px;
+  height: 60px;
+}
+
+#card .tile svg {
   width: 44px;
   height: 44px;
-  padding: 0;
 }
 
-#search svg,
-#places svg,
-#buttons svg {
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+#card div {
+  flex: 1;
 }
 
-#follow[aria-pressed='true'] svg {
-  color: #4c93ff;
-  fill: currentcolor;
+#card div > * {
+  display: block;
+}
+
+#distance {
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 24px;
+}
+
+#distance:empty + #turn {
+  font-weight: 600;
+}
+
+#rest {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+#clear {
+  align-self: flex-start;
+}
+
+/* The list ---------------------------------------------------------------------------------------------------------------- */
+
+/* The button opens it, and a search too, for as long as it lasts. The scroll bar is as wide as the margin on the left. */
+#places {
+  display: none;
+  min-height: 0;
+  padding: 6px 0 6px 6px;
+  overflow-y: scroll;
+  overscroll-behavior: contain;
+  outline: none;
+  scroll-padding: 44px 0 6px;
+  animation: open var(--opening);
+}
+
+#side[data-open] #places,
+#side[data-search]:focus-within #places {
+  display: block;
+}
+
+@keyframes open {
+  from {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+}
+
+#places::-webkit-scrollbar {
+  width: 6px;
+}
+
+#places::-webkit-scrollbar-track {
+  margin: 12px 0;
+}
+
+#places::-webkit-scrollbar-thumb {
+  background: var(--fill-selected) padding-box;
+  border: solid transparent;
+  border-width: 0 1px;
+  border-radius: 3px;
+}
+
+/* Rows that belong together stand on a ground of their own: the types of a category, and what the search has found. */
+.types:not(:empty),
+#codes:not(:empty),
+#side[data-search] #categories:not(:empty) {
+  padding: 2px 0;
+  background: var(--ground-group);
+  border-radius: var(--corner-group);
+}
+
+.types:not(:empty) {
+  margin-bottom: 6px;
+  animation: open var(--opening);
+}
+
+#codes:not(:empty) + #categories:not(:empty) {
+  margin-top: 6px;
+}
+
+#nothing {
+  display: none;
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--text-secondary);
+}
+
+#codes:empty + #categories:empty + #nothing {
+  display: block;
+}
+
+/* A row has two parts: the switch, and the rest of it, which opens a category or goes to a place. */
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 4px;
+  isolation: isolate;
+}
+
+/* The fill under its texts comes at once and goes slowly. */
+.row::before {
+  position: absolute;
+  inset: 2px 4px;
+  z-index: -1;
+  content: '';
+  background: var(--fill-hover);
+  border-radius: var(--corner-tile);
+  opacity: 0;
+  transition: opacity var(--answer);
+}
+
+.row:hover::before {
+  opacity: 1;
+  transition-duration: 0s;
+}
+
+.row:active::before {
+  background: var(--fill-pressed);
+}
+
+.switch {
+  display: grid;
+  flex: none;
+  align-self: stretch;
+  place-items: center;
+  width: 44px;
+  border-radius: var(--corner-tile);
+}
+
+.switch:hover > * {
+  transform: scale(1.06);
+}
+
+.switch:active > * {
+  transform: scale(0.92);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: var(--corner-tile);
+}
+
+.name {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.number,
+.hint,
+.note,
+.at {
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+
+.number {
+  flex: none;
+  min-width: 24px;
+  margin-left: auto;
+  text-align: right;
+}
+
+.chevron {
+  width: 20px;
+  height: 20px;
+  color: var(--text-tertiary);
+  transition:
+    opacity var(--answer),
+    transform var(--opening);
+}
+
+/* What the switch does stands in place of the number while the cursor is on it. */
+.hint {
+  position: absolute;
+  right: 12px;
+  display: none;
+}
+
+#all:hover .hint,
+.switch:is(:hover, :focus-visible) + .main .hint {
+  display: block;
+}
+
+#all:hover .number,
+.switch:is(:hover, :focus-visible) + .main :is(.number, .chevron),
+.switch:is(:hover, :focus-visible) ~ .steps {
+  visibility: hidden;
+}
+
+.row[data-on='false'] :is(.name, .number) {
+  color: var(--text-tertiary);
+}
+
+/* A line that starts at the texts parts the row of all places from the categories. */
+#all {
+  margin-bottom: 9px;
+  font-weight: 600;
+}
+
+#all::after {
+  position: absolute;
+  right: 0;
+  bottom: -5px;
+  left: 56px;
+  height: 1px;
+  content: '';
+  background: var(--separator);
+}
+
+#all .check {
+  margin: 0 20px 0 12px;
+}
+
+#all .number {
+  margin-right: 36px;
+}
+
+/* The row of a category stays at the top while its types go by under it. */
+.category {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 44px;
+  font-weight: 600;
+  background: var(--ground-panel);
+}
+
+/* Its pictures: as many as there is room for beside the name. */
+.peek {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+  height: 20px;
+  overflow: hidden;
+  transition: opacity var(--answer);
+}
+
+[data-on='false'] .peek {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+[aria-expanded='true'] .peek {
+  display: none;
+}
+
+[aria-expanded='true'] .chevron {
+  transform: rotate(180deg);
+}
+
+/* A type: its picture is the switch, and the rest brings the map to the next place. */
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Among what the search has found, the name of the category says where a type belongs. */
+.note {
+  display: none;
+}
+
+#side[data-search] .note {
+  display: block;
+}
+
+.type .main:not(:hover, :focus-visible) .chevron {
+  opacity: 0;
+}
+
+.code > .tile {
+  margin: 0 12px 0 4px;
+  color: var(--text-secondary);
+}
+
+/* The place that the map shows now: back, its number, and on to the next one. */
+.row[data-here]::before {
+  background: var(--fill-selected);
+  opacity: 1;
+}
+
+.row[data-steps] :is(.number, .chevron),
+.row:not([data-steps]) .steps {
+  display: none;
+}
+
+.steps {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.steps button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 40px;
+  border-radius: var(--corner-tile);
+}
+
+.steps button:hover {
+  background: var(--fill-hover);
+}
+
+.steps .at {
+  color: var(--text-primary);
+}
+
+/* The pictures ------------------------------------------------------------------------------------------------------------- */
+
+/* The picture of a blip or of a marker. From far it is smaller, so the pictures of a city do not cover each other. */
+.icon {
+  display: block;
+  width: var(--picture);
+  height: var(--picture);
+  object-fit: contain;
+  -webkit-user-drag: none;
+}
+
+#map {
+  --picture: 18px;
+}
+
+[data-zoom='3'] {
+  --picture: 22px;
+}
+
+:is([data-zoom='4'], [data-zoom='5'], [data-zoom='6'], [data-zoom='7']),
+[data-id='visit'],
+.tile {
+  --picture: 28px;
+}
+
+.peek {
+  --picture: 20px;
+}
+
+/* A marker without a picture has a pin, and a zone a patch of its colour, as weak as on the map. */
+.pin,
+.patch {
+  width: var(--picture);
+  height: var(--picture);
+  color: var(--pin);
+}
+
+.patch {
+  display: block;
+  box-sizing: border-box;
+  padding: 3px;
+  background: currentcolor content-box;
+  border-radius: 8px;
+  opacity: 0.5;
+}
+
+.peek > .patch {
+  padding: 2px;
+  border-radius: 6px;
+}
+
+/* On the map --------------------------------------------------------------------------------------------------------------- */
+
+/* The pin of the waypoint stands over the blips, and the place of the list over both. */
+.rnk-map-marker[data-id='waypoint'] {
+  z-index: 1;
+}
+
+.rnk-map-marker[data-id='visit'] {
+  z-index: 2;
+}
+
+/* A name has a plain ground, and no line around it. */
+.rnk-map-hover,
+.rnk-map-marker .rnk-map-label {
+  padding: 4px 8px;
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 16px;
+  text-shadow: none;
+  background: var(--ground-name);
+  border-radius: var(--corner-tile);
+  box-shadow: var(--shadow-name);
+}
+
+/* The ground of the name of a place reaches under its picture, which stays as it is. */
+.rnk-map-marker .rnk-map-label {
+  top: -4px;
+  bottom: -4px;
+  left: -4px;
+  z-index: -1;
+  display: flex;
+  align-items: center;
+  padding: 0 12px 0 calc(var(--picture) + 10px);
+  transform: none;
+}
+
+.rnk-map-pin + .rnk-map-label {
+  --picture: 28px;
+  bottom: 32px;
+}
+
+/* Near the right edge of the map the name stands on the left of the picture. */
+.rnk-map-label[data-left] {
+  right: -4px;
+  left: auto;
+  padding: 0 calc(var(--picture) + 10px) 0 12px;
+}
+
+/* Under the cursor the other places beside the picture stay in reach. */
+.rnk-map-label-on-hover .rnk-map-label {
+  pointer-events: none;
+}
+
+[data-id='visit'] .rnk-map-marker-body {
+  animation: land var(--opening);
+}
+
+@keyframes land {
+  from {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }

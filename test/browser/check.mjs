@@ -143,6 +143,13 @@ async function click(x, y) {
 
 const move = (x, y, more = { button: 'none', buttons: 0 }) => browser.mouse('mouseMoved', x, y, more);
 
+const type = (text) => browser.send('Input.insertText', { text });
+
+async function pressKey(key, text) {
+  await browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, text });
+  await browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key });
+}
+
 const hoverText = () => {
   const label = document.querySelector('.rnk-map-hover');
   return label === null || label.hidden ? '' : label.innerText;
@@ -201,12 +208,7 @@ await check('the card of a waypoint names its postal code, and does not when the
 });
 
 await check('the search takes a postal code, goes there and sets the waypoint', async () => {
-  const type = (text) => browser.send('Input.insertText', { text });
-  const press = async (key, text) => {
-    await browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, text });
-    await browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key });
-  };
-  const rows = () => [...document.querySelectorAll('#codes button')].map((row) => row.textContent);
+  const rows = () => [...document.querySelectorAll('#codes button')].map((row) => row.innerText);
   const isOpen = () => !document.getElementById('page').hidden;
 
   await browser.goto(`${address}/release/rnk-map/web/index.html`);
@@ -226,22 +228,22 @@ await check('the search takes a postal code, goes there and sets the waypoint', 
   writeFileSync(join(pictures, 'search.png'), await browser.picture());
 
   // Escape empties the field, a wrong number says so, and Enter takes the first code.
-  await press('Escape');
+  await pressKey('Escape');
   await waitFor(() => document.getElementById('codes').textContent === '');
   assert.deepEqual(await browser.run(() => document.getElementById('code').value), '');
   assert.ok(await browser.run(isOpen));
   await type('00');
-  await waitFor(() => document.getElementById('codes').textContent === 'No such code');
-  await press('Enter', '\r');
-  await press('Escape');
+  await waitFor(() => document.getElementById('nothing').innerText === 'Nothing found');
+  await pressKey('Enter', '\r');
+  await pressKey('Escape');
   await type(code);
-  await press('Enter', '\r');
+  await pressKey('Enter', '\r');
   await waitFor((text) => document.getElementById('rest').textContent.endsWith(`postal ${text}`), code);
   assert.deepEqual(await browser.run(() => [document.activeElement.tagName, document.getElementById('code').value]), [
     'BODY',
     code,
   ]);
-  assert.equal(await browser.run(() => getComputedStyle(document.getElementById('codes')).display), 'none');
+  assert.equal(await browser.run(() => getComputedStyle(document.getElementById('places')).display), 'none');
 
   // A row does the same. Then the field has no focus, so Escape closes the map.
   await click(200, 78);
@@ -249,10 +251,10 @@ await check('the search takes a postal code, goes there and sets the waypoint', 
   await waitFor((count) => document.querySelectorAll('#codes button').length === count, wanted.length);
   await browser.run(() => document.querySelector('#codes button:last-child').click());
   await waitFor((text) => document.getElementById('rest').textContent.endsWith(`postal ${text}`), wanted.at(-1)[0]);
-  await press('Escape');
+  await pressKey('Escape');
   assert.ok(!(await browser.run(isOpen)));
 
-  // With `ClickSetsWaypoint = false` the map only goes there and shows the code. With the codes off there is no field.
+  // With `ClickSetsWaypoint = false` the map only goes there and shows the code. Without codes and places there is no field.
   const message = {
     action: 'open',
     language: 'ru',
@@ -269,15 +271,16 @@ await check('the search takes a postal code, goes there and sets the waypoint', 
   assert.equal(await browser.run(() => document.getElementById('code').value), '');
   await click(200, 78);
   await type(code);
-  await press('Enter', '\r');
+  await pressKey('Enter', '\r');
   await waitFor((text) => document.querySelector('.rnk-map-markers').textContent.includes(text), code);
   assert.ok(await browser.run(() => document.getElementById('card').hidden));
   await browser.run((data) => window.postMessage(data), { ...message, postals: 'off', clickSetsWaypoint: true });
   await waitFor(() => document.getElementById('search').hidden);
+  assert.ok(await browser.run(() => document.getElementById('fold').hidden));
 });
 
 /** Opens the page of the resource as client.lua does: `places` are blips and markers. The page has them in `sent`. */
-async function openPage(places, shown = places.length) {
+async function openPage(places, shown = places.length, options = {}) {
   await browser.goto(`${address}/release/rnk-map/web/index.html`);
   const message = { action: 'open', language: 'en', theme: 'dark', postals: 'hover', zoom: 4, clickSetsWaypoint: true };
   const player = { x: 0, y: -1500 };
@@ -288,6 +291,7 @@ async function openPage(places, shown = places.length) {
     blips: places,
     markers: [],
     changedPostals: [],
+    ...options,
   });
   await waitFor(isDrawn);
   await waitFor((count) => document.querySelectorAll('.rnk-map-marker').length === count, shown);
@@ -348,7 +352,7 @@ await check('the icons are smaller when the map is far, and stay on their place'
   await openPage([SHOP, GANG]);
   // The width of each icon, and how far its middle is from its place.
   const icons = () =>
-    [...document.querySelectorAll('.icon')].map((icon) => {
+    [...document.querySelectorAll('.rnk-map-marker .icon')].map((icon) => {
       const [box, place] = [icon, icon.closest('.rnk-map-marker')].map((element) => element.getBoundingClientRect());
       return [box.width, box.left + box.width / 2 - place.left, box.top + box.height / 2 - place.top].join(' ');
     });
@@ -366,41 +370,247 @@ await check('the icons are smaller when the map is far, and stay on their place'
   }
 });
 
+/** Clicks into the middle of the first element on the page that fits and whose text starts with `text`. */
+async function press(selector, text = '') {
+  const place = await browser.run(
+    (one, start) => {
+      const isIt = (element) => element.offsetParent !== null && element.textContent.trim().startsWith(start);
+      const { left, top, width, height } = [...document.querySelectorAll(one)].find(isIt).getBoundingClientRect();
+      return [left + width / 2, top + height / 2];
+    },
+    selector,
+    text,
+  );
+  await click(...place);
+}
+
 await check('a click on a blip sets the waypoint on it, and the card names it', async () => {
   await openPage([SHOP, GANG]);
   await click(740, 360);
   await waitFor(() => document.getElementById('rest').textContent.endsWith('24/7'));
 });
 
-await check('the panel counts the places by category and hides them, also the next time', async () => {
-  const other = { ...SHOP, id: 'blip:2', x: 500, y: -1200 };
-  await openPage([SHOP, other, GANG]);
-  const rows = () => [...document.querySelectorAll('#categories label')].map((row) => row.textContent);
-  const shown = () => document.querySelectorAll('.rnk-map-marker').length;
-  const isListOpen = () => getComputedStyle(document.getElementById('categories')).display !== 'none';
-  const middleOf = (selector) =>
-    browser.run((one) => {
-      const { left, top, width, height } = document.querySelector(one).getBoundingClientRect();
-      return [left + width / 2, top + height / 2];
-    }, selector);
-  assert.deepEqual(await browser.run(() => document.getElementById('count').textContent), '3');
-  assert.equal(await browser.run(isListOpen), false);
-  await click(...(await middleOf('#fold')));
-  assert.equal(await browser.run(isListOpen), true);
-  assert.deepEqual(await browser.run(rows), ['Gangs1', 'Shops2']);
-  await click(...(await middleOf('#categories label:last-child')));
-  await waitFor(() => document.querySelectorAll('.rnk-map-marker').length === 1);
+/** The rows of the list, each as its name, its number and whether its places show. An empty list: it is closed. */
+const rowsOfList = () =>
+  [...document.querySelectorAll('#places .row')]
+    .filter((row) => row.offsetParent !== null)
+    .map(
+      (row) =>
+        `${row.querySelector('.name').textContent} ${row.querySelector('.number').textContent} ${row.dataset.on}`,
+    );
 
-  // A blip that comes later into a hidden category stays hidden, and one that goes leaves the list.
-  await browser.run((data) => window.postMessage(data), {
-    action: 'markers',
-    set: [{ ...other, id: 'blip:3' }],
-    remove: [GANG.id],
-  });
-  await waitFor(() => document.querySelectorAll('#categories label').length === 1);
-  assert.deepEqual([await browser.run(rows), await browser.run(shown)], [['Shops3'], 0]);
-  await openPage([SHOP, GANG], 1);
+/** Waits until the map has the markers with these ids, and no others. */
+const showsMarkers = (...ids) =>
+  waitFor((wanted) => {
+    const shown = [...document.querySelectorAll('.rnk-map-marker')].map(({ dataset }) => dataset.id);
+    return shown.sort().join() === wanted;
+  }, ids.join());
+
+const SHOP_2 = { ...SHOP, id: 'blip:2', x: -800 };
+const SHOP_3 = { ...SHOP, id: 'blip:3', x: 0, y: -2500 };
+const GUNS = { ...SHOP, id: 'blip:4', x: 0, y: -1000, sprite: 110, color: 1, label: 'Guns' };
+
+await check('the list counts the places by category and type and hides them, also the next time', async () => {
+  await openPage([SHOP, SHOP_2, GUNS, GANG]);
+  assert.deepEqual(await browser.run(rowsOfList), []);
+  await press('#fold');
+  assert.deepEqual(await browser.run(rowsOfList), ['All places 4 true', 'Gangs 1 true', 'Shops 3 true']);
+  await press('.category .main', 'Shops');
+  await press('[aria-label="24/7"]');
+  const some = ['All places 4 mixed', 'Gangs 1 true', 'Shops 3 mixed', '24/7 2 false', 'Guns 1 true'];
+  assert.deepEqual(await browser.run(rowsOfList), some);
+  await showsMarkers('blip:4', 'marker:gangs:1');
+
+  // A blip that comes later into a hidden type stays hidden, and one that goes leaves the list.
+  await browser.run((data) => window.postMessage(data), { action: 'markers', set: [SHOP_3], remove: [GANG.id] });
+  await waitFor(() => document.querySelector('#all .number').textContent === '4');
+  assert.deepEqual(await browser.run(rowsOfList), [
+    'All places 4 mixed',
+    'Shops 4 mixed',
+    '24/7 3 false',
+    'Guns 1 true',
+  ]);
+  await showsMarkers('blip:4');
+
+  // The next time the map opens it is the same, and a category or all places have one switch.
+  await openPage([SHOP, SHOP_2, GUNS, GANG], 2);
+  await press('#fold');
+  await press('.category .main', 'Shops');
+  assert.deepEqual(await browser.run(rowsOfList), some);
+  await press('[aria-label="Shops"]');
+  await showsMarkers('blip:1', 'blip:2', 'blip:4', 'marker:gangs:1');
+  await press('[aria-label="Shops"]');
+  await showsMarkers('marker:gangs:1');
+  await press('#all');
+  await showsMarkers('blip:1', 'blip:2', 'blip:4', 'marker:gangs:1');
+  await press('#all');
+  assert.deepEqual(await browser.run(rowsOfList), [
+    'All places 4 false',
+    'Gangs 1 false',
+    'Shops 3 false',
+    '24/7 2 false',
+    'Guns 1 false',
+  ]);
+  await openPage([SHOP, GANG], 0);
   await browser.run(() => localStorage.clear());
+});
+
+/** The place that the list has chosen: its id, which one of its type it is, and whether it stands in the middle of the map. */
+const chosenPlace = () => {
+  const mark = document.querySelector('[data-id="visit"]');
+  if (mark === null) return null;
+  const isBelow = (one) => one !== mark && one.style.transform === mark.style.transform;
+  const { left, top } = mark.getBoundingClientRect();
+  const isInMiddle = Math.hypot(left - innerWidth / 2, top - innerHeight / 2) < 2;
+  const step = [...document.querySelectorAll('.steps')].find((steps) => steps.offsetParent !== null);
+  return [
+    [...document.querySelectorAll('.rnk-map-marker')].find(isBelow)?.dataset.id,
+    step?.innerText.trim() ?? '',
+    isInMiddle,
+  ].join(' ');
+};
+const goesTo = (wanted) => waitFor(`(wanted) => (${chosenPlace})() === wanted`, wanted);
+
+await check('the list brings the map to the nearest place of a type, and then to the next ones', async () => {
+  await openPage([SHOP_2, SHOP, SHOP_3, GUNS, GANG]);
+  await press('#fold');
+  await press('.category .main', 'Shops');
+  await press('.type .main', '24/7');
+  await goesTo('blip:1 1/3 true');
+  assert.equal(await browser.run(() => document.querySelector('[data-id="visit"]').innerText), '24/7');
+  writeFileSync(join(pictures, 'list.png'), await browser.picture());
+  await press('.type .main', '24/7');
+  await goesTo('blip:2 2/3 true');
+  await press('.next');
+  await goesTo('blip:3 3/3 true');
+  await press('.next');
+  await goesTo('blip:1 1/3 true');
+  await press('.back');
+  await goesTo('blip:3 3/3 true');
+
+  // A type that the player has turned off shows again, and one with a single place has no steps.
+  await press('[aria-label="Guns"]');
+  await press('.type .main', 'Guns');
+  await goesTo('blip:4  true');
+  assert.equal(
+    await browser.run(() => document.querySelector('[aria-label="Guns"]').getAttribute('aria-checked')),
+    'true',
+  );
+
+  // The mark goes with its place, and a click on it does what a click on the place does.
+  await browser.run((data) => window.postMessage(data), { action: 'markers', set: [{ ...GUNS, x: 30 }], remove: [] });
+  await goesTo('blip:4  false');
+  await browser.run((data) => window.postMessage(data), { action: 'markers', set: [GUNS], remove: [] });
+  await goesTo('blip:4  true');
+  await click(640, 360);
+  await waitFor(() => document.getElementById('rest').textContent.endsWith('Guns'));
+  assert.equal(await browser.run(chosenPlace), null);
+
+  // A click on the map takes the mark away, and so does the end of the place.
+  await press('.type .main', 'Guns');
+  await goesTo('blip:4  true');
+  await click(900, 500);
+  assert.equal(await browser.run(chosenPlace), null);
+  await press('.type .main', 'Guns');
+  await goesTo('blip:4  true');
+  await browser.run((data) => window.postMessage(data), { action: 'markers', set: [], remove: ['blip:4'] });
+  await waitFor(() => document.querySelector('[data-id="visit"]') === null);
+  await browser.run(() => localStorage.clear());
+});
+
+await check('the search finds the types of places, and Enter goes to the first one', async () => {
+  await openPage([SHOP, SHOP_2, GUNS, { ...GANG, label: 'The Guards' }, { ...SHOP, id: 'blip:5', label: 'Legume' }]);
+  const found = () => [...document.querySelectorAll('#categories .text')].map(({ innerText }) => innerText);
+  await click(200, 78);
+  await type('gu');
+  // The start of the name comes first, then the start of a word, then the rest.
+  await waitFor(() => document.querySelectorAll('#categories .text').length === 3);
+  assert.deepEqual(await browser.run(found), ['Guns\nShops', 'The Guards\nGangs', 'Legume\nShops']);
+  writeFileSync(join(pictures, 'search-places.png'), await browser.picture());
+  await pressKey('Enter', '\r');
+  await goesTo('blip:4  true');
+
+  // The name of a category finds all its types, and without a text the categories are back.
+  await pressKey('Escape');
+  await type('SHOP');
+  await waitFor(() => document.querySelectorAll('#categories .text').length === 3);
+  assert.deepEqual(await browser.run(found), ['24/7\nShops', 'Guns\nShops', 'Legume\nShops']);
+  await press('#empty');
+  await waitFor(() => document.querySelectorAll('#categories .category').length === 2);
+
+  // At most 50 types come, and the first one is in view, also when the list was scrolled down.
+  await openPage(Array.from({ length: 60 }, (_, i) => ({ ...SHOP, id: `blip:${i}`, category: `Group ${i}` })));
+  await press('#fold');
+  const scrolled = () => document.getElementById('places').scrollTop;
+  await browser.run(() => document.getElementById('places').scrollTo(0, 200));
+  assert.equal(await browser.run(scrolled), 200);
+  await click(200, 78);
+  await type('24');
+  await waitFor(() => document.querySelectorAll('#categories .text').length === 50);
+  assert.equal(await browser.run(scrolled), 0);
+});
+
+await check('the arrow keys go through the list, open a category and go from place to place', async () => {
+  await openPage([SHOP, SHOP_2, GUNS, GANG]);
+  await press('#fold');
+  await click(200, 78);
+  const focused = () => document.activeElement.textContent.trim().split(/\s/)[0];
+  const after = async (...keys) => {
+    for (const key of keys) await pressKey(key);
+    return browser.run(focused);
+  };
+  assert.equal(await after('ArrowDown'), 'All');
+  assert.equal(await after('ArrowDown', 'ArrowDown'), 'Shops');
+  assert.equal(await after('ArrowRight', 'ArrowDown'), '24/7');
+  await after('ArrowRight');
+  await goesTo('blip:1 1/2 true');
+  await after('ArrowRight');
+  await goesTo('blip:2 2/2 true');
+  await after('ArrowLeft');
+  await goesTo('blip:1 1/2 true');
+  assert.equal(await after('ArrowUp'), 'Shops');
+  await after('ArrowLeft');
+  assert.equal((await browser.run(rowsOfList)).length, 3);
+});
+
+await check('the name of a place at the right edge of the map stands on the left of its picture', async () => {
+  // The page ends at 1216 pixels: 576 from its middle.
+  const place = (right) => ({ ...SHOP, label: 'A long name', x: right * 3.037, y: -1900 });
+  await openPage([
+    { ...place(300), id: 'blip:1' },
+    { ...place(550), id: 'blip:2' },
+  ]);
+  const sideOf = async (right) => {
+    await move(640 + right, 492);
+    return browser.run(() => {
+      const [picture, name] = ['.icon', '.rnk-map-label'].map((part) => {
+        return document.querySelector(`.rnk-map-marker:hover ${part}`).getBoundingClientRect();
+      });
+      // The ground of the name lies under the picture.
+      if (name.left > picture.left || name.right < picture.right || name.right > innerWidth * 0.95) return 'wrong';
+      return picture.left - name.left < name.right - picture.right ? 'right' : 'left';
+    });
+  };
+  assert.deepEqual([await sideOf(300), await sideOf(550), await sideOf(300)], ['right', 'left', 'right']);
+});
+
+await check('without postal codes the field finds places only, and without places it finds codes only', async () => {
+  const look = () => {
+    const isThere = (id) => document.getElementById(id).offsetParent !== null;
+    return [document.getElementById('code').placeholder, isThere('fold')];
+  };
+  await openPage([SHOP]);
+  assert.deepEqual(await browser.run(look), ['Place or postal code', true]);
+  await openPage([SHOP], 1, { postals: 'off' });
+  assert.deepEqual(await browser.run(look), ['Find a place', true]);
+  await click(200, 78);
+  await type('24');
+  await waitFor(() => document.querySelector('#categories .type') !== null);
+  await openPage([]);
+  assert.deepEqual(await browser.run(look), ['Postal code', false]);
+  await click(200, 78);
+  await type('00');
+  await waitFor(() => document.getElementById('nothing').innerText === 'No such code');
 });
 
 await check('the page shows the zones of the game and of other resources, and hides them by category', async () => {
@@ -450,18 +660,14 @@ await check('the page shows the zones of the game and of other resources, and hi
   );
   await move(640, 20);
   await look([true, true, true]);
-  assert.equal(await browser.run(() => document.getElementById('count').textContent), '4');
+  assert.equal(await browser.run(() => document.querySelector('#all .number').textContent), '4');
   await move(740, 370);
   assert.match(await browser.run(hoverText), /^Shape/);
   await move(640, 320);
   assert.doesNotMatch(await browser.run(hoverText), /undefined|null/);
   writeFileSync(join(pictures, 'page-zones.png'), await browser.picture());
 
-  const turnAreas = () =>
-    browser.run(() => {
-      const rows = [...document.querySelectorAll('#categories label')];
-      rows.find(({ textContent }) => textContent.startsWith('Areas')).click();
-    });
+  const turnAreas = () => browser.run(() => document.querySelector('[aria-label="Areas"]').click());
   await turnAreas();
   await look([false, false, false]);
   await turnAreas();

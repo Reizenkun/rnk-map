@@ -9,6 +9,17 @@ export function colourOf(colour = 0) {
   return COLOURS[colour] ?? `#${(colour >>> 0).toString(16).padStart(8, '0')}`;
 }
 
+/** Whether rnk-map.js takes a colour of CSS for white. */
+function isWhite(colour) {
+  const context = createCanvas().getContext('2d');
+  context.fillStyle = colour;
+  context.fillRect(0, 0, 1, 1);
+  return context
+    .getImageData(0, 0, 1, 1)
+    .data.slice(0, 3)
+    .every((part) => part > 215);
+}
+
 function rectangleOf(cell) {
   const sheet = Math.floor(cell / 256);
   const [width, height] = CELL_SIZES[sheet];
@@ -78,7 +89,7 @@ async function paint(parts, colour) {
 
 /** The painted pictures by sprite and colour. */
 const pictures = new Map();
-function pictureOf(sprite, colour) {
+function paintedIcon(sprite, colour) {
   const key = `${sprite} ${colour}`;
   if (!pictures.has(key)) {
     const parts = partsOf(sprite);
@@ -95,9 +106,29 @@ function pictureOf(sprite, colour) {
   return pictures.get(key);
 }
 
-/** An element of its own for each marker. The picture comes into it as soon as the sheet is there. */
-export function createIcon(sprite, colour) {
+/** The picture comes into it as soon as the sheet is there. */
+function createIcon(sprite, colour) {
   const canvas = createCanvas();
-  void pictureOf(sprite, colour).then((picture) => canvas.getContext('2d').drawImage(picture, 0, 0));
+  void paintedIcon(sprite, colour).then((picture) => canvas.getContext('2d').drawImage(picture, 0, 0));
   return canvas;
+}
+
+/** A patch in the colour of a zone. Nobody sees white on a light ground, so the theme gives the colour in its place. */
+function createPatch(color) {
+  const patch = document.createElement('span');
+  patch.className = 'patch';
+  if (color === undefined) return patch;
+  const colour = colourOf(color);
+  patch.style.color = isWhite(colour) ? 'var(--white-zone)' : colour;
+  return patch;
+}
+
+/** The picture of a place: the icon of the blip, that of another resource, or a patch for a zone. `undefined`: it has none. */
+export function pictureOf({ icon, sprite, color, zone }) {
+  if (zone !== undefined) return createPatch(color);
+  if (icon === undefined) return sprite === undefined ? undefined : createIcon(sprite, colourOf(color));
+  const image = new Image();
+  image.className = 'icon';
+  image.src = icon;
+  return image;
 }

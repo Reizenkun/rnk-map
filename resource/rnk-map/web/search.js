@@ -1,67 +1,91 @@
-// The field that finds a postal code. What the player types gives up to five codes, and Enter takes the first one.
+// The field that finds a postal code or a type of places. What fits stands in the list, and Enter takes the first row of it.
 
 /** `choose` gets the code that the player takes, and `null` when the field is empty again. */
-export function createSearch(choose) {
-  const [form, field, list] = ['search', 'code', 'codes'].map((id) => document.getElementById(id));
+export function createSearch(panel, choose) {
+  const ids = ['side', 'search', 'code', 'empty', 'fold', 'codes', 'nothing'];
+  const [side, form, field, empty, fold, list, nothing] = ids.map((id) => document.getElementById(id));
   let map = null;
   let texts = {};
+  let hasCodes = false;
 
-  async function find() {
-    const text = field.value.trim();
-    return text === '' ? [] : map.searchPostals(text);
-  }
+  /** Without the file of the codes the field still finds the places. */
+  const codesFor = async (text) => (text === '' || !hasCodes ? [] : map.searchPostals(text).catch(() => []));
 
   function take(postal) {
     field.value = postal.code;
-    // The list is there only while the field or a row of it has the focus.
+    // The list is there only while the field or a row has the focus, when the player has not opened it.
     document.activeElement.blur();
+    void show();
     choose(postal);
   }
 
   function rowOf(postal) {
-    const row = document.createElement('button');
-    const code = document.createElement('strong');
-    row.type = 'button';
-    code.textContent = postal.code;
-    row.append(code, postal.street);
+    const row = document.getElementById('code-row').content.firstElementChild.cloneNode(true);
+    row.querySelector('.name').textContent = postal.code;
+    row.querySelector('.note').textContent = postal.street;
     row.addEventListener('click', () => take(postal));
     return row;
   }
 
   async function show() {
-    const [shownMap, text] = [map, field.value];
-    const found = await find();
+    const [shownMap, typed] = [map, field.value];
+    const codes = await codesFor(typed.trim());
     // The player typed on, or the map was closed.
-    if (map !== shownMap || field.value !== text) return;
-    list.replaceChildren(...(text.trim() !== '' && found.length === 0 ? [texts.noPostal] : found.map(rowOf)));
-    if (text === '') choose(null);
+    if (map !== shownMap || field.value !== typed) return;
+    side.toggleAttribute('data-search', typed.trim() !== '');
+    empty.hidden = typed === '';
+    list.replaceChildren(...codes.map(rowOf));
+    panel.search(typed.trim());
   }
 
-  field.addEventListener('input', show);
+  function clear() {
+    field.value = '';
+    void show();
+    choose(null);
+  }
+
+  field.addEventListener('input', () => {
+    void show();
+    if (field.value === '') choose(null);
+  });
   field.addEventListener('focus', () => field.select());
+  empty.addEventListener('click', () => {
+    clear();
+    field.focus();
+  });
+  // The button of the list brings the categories back.
+  fold.addEventListener('click', clear);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const shownMap = map;
-    const [first] = await find();
-    if (first !== undefined && map === shownMap) take(first);
+    const [shownMap, text] = [map, field.value.trim()];
+    const [first] = await codesFor(text);
+    if (map !== shownMap || text === '') return;
+    if (first !== undefined) take(first);
+    else panel.goToFirst(text);
   });
 
   return {
-    /** Finds the codes of this map. With `null` the field is hidden. */
-    use(nextMap, nextTexts) {
+    /** Finds the places of this map, and with `hasPostals` also its codes. */
+    use(nextMap, nextTexts, hasPostals) {
       map = nextMap;
       texts = nextTexts;
-      form.hidden = map === null;
+      hasCodes = hasPostals;
       field.value = '';
-      field.placeholder = texts.search;
-      list.replaceChildren();
-    },
-    /** Empties the field when the player is in it. Answers whether there was something to empty. */
-    clear() {
-      if (field.value === '' || !form.contains(document.activeElement)) return false;
-      field.value = '';
-      field.focus();
+      empty.title = texts.empty;
       void show();
+    },
+    /** The list can have got its first places or lost the last ones: says what there is to find. */
+    rename() {
+      const hasPlaces = panel.hasPlaces();
+      form.hidden = !hasCodes && !hasPlaces;
+      field.placeholder = !hasCodes ? texts.findPlace : hasPlaces ? texts.find : texts.findPostal;
+      nothing.textContent = hasPlaces ? texts.nothing : texts.noPostal;
+    },
+    /** Empties the field when the player is in it or in the list. Answers whether there was something to empty. */
+    clear() {
+      if (field.value === '' || !side.contains(document.activeElement)) return false;
+      clear();
+      field.focus();
       return true;
     },
   };

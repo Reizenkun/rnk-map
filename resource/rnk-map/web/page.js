@@ -1,18 +1,29 @@
 // The page of the resource. client.lua sends the player and the waypoint, and the page sends the clicks back.
 import { createMap } from './rnk-map.js';
+import { createPanel } from './panel.js';
 import { createPlaces } from './places.js';
 import { createSearch } from './search.js';
 
 const TEXTS = {
   en: {
-    clear: 'Clear',
+    clear: 'End the route',
     close: 'Close',
     follow: 'Follow me',
     noRoad: 'No route by road',
     postal: 'postal',
-    search: 'Postal code',
+    find: 'Place or postal code',
+    findPlace: 'Find a place',
+    findPostal: 'Postal code',
+    empty: 'Clear',
+    nothing: 'Nothing found',
     noPostal: 'No such code',
     places: 'Places',
+    all: 'All places',
+    show: 'Show',
+    hide: 'Hide',
+    marker: 'Marker',
+    zone: 'Zone',
+    unnamed: 'Unnamed',
     categories: {
       areas: 'Areas',
       shops: 'Shops',
@@ -30,14 +41,24 @@ const TEXTS = {
     numbers: 'en',
   },
   ru: {
-    clear: 'Убрать',
+    clear: 'Убрать маршрут',
     close: 'Закрыть',
     follow: 'Следить за мной',
     noRoad: 'Нет пути по дорогам',
     postal: 'индекс',
-    search: 'Индекс',
+    find: 'Место или индекс',
+    findPlace: 'Найти место',
+    findPostal: 'Индекс',
+    empty: 'Очистить',
+    nothing: 'Ничего не найдено',
     noPostal: 'Такого индекса нет',
-    places: 'Места',
+    places: 'Места на карте',
+    all: 'Все места',
+    show: 'Показать',
+    hide: 'Скрыть',
+    marker: 'Метка',
+    zone: 'Зона',
+    unnamed: 'Без названия',
     categories: {
       areas: 'Зоны',
       shops: 'Магазины',
@@ -68,6 +89,7 @@ const card = byId('card');
 /** The map while it is open. It goes when the page closes, so it takes no video memory then. */
 let map = null;
 let texts = TEXTS.en;
+let player = null;
 let waypoint = null;
 let hasPostals = false;
 /** The name of the marker under the waypoint, or its postal code, or an empty text. */
@@ -75,11 +97,11 @@ let waypointName = '';
 let clickSetsWaypoint = true;
 
 function open(message) {
-  const { language, theme, postals, zoom, player } = message;
+  const { language, theme, postals, zoom } = message;
   close();
-  clickSetsWaypoint = message.clickSetsWaypoint;
+  ({ player, clickSetsWaypoint } = message);
   texts = TEXTS[language] ?? TEXTS.en;
-  byId('clear').textContent = texts.clear;
+  byId('clear').title = texts.clear;
   byId('close').title = texts.close;
   byId('follow').title = texts.follow;
   page.dataset.theme = theme;
@@ -89,10 +111,11 @@ function open(message) {
   map = createMap(byId('map'), { language, theme, postals, center: player, zoom });
   map.onFollowChange((isFollowing) => byId('follow').setAttribute('aria-pressed', isFollowing));
   map.onProgress(showProgress);
-  search.use(hasPostals ? map : null, texts);
+  panel.use(map, texts);
+  search.use(map, texts, hasPostals);
   changePostals(message.changedPostals);
   places.use(map, texts, [...Object.values(message.blips), ...Object.values(message.markers)]);
-  if (clickSetsWaypoint) map.onClick(({ x, y }) => post('setWaypoint', { x, y }));
+  map.onClick(clickMap);
   map.onMarkerClick(clickPlace);
   map.setPlayer(player);
   map.setFollow(true);
@@ -100,7 +123,8 @@ function open(message) {
 }
 
 function close() {
-  search.use(null, texts);
+  panel.use(null, texts);
+  search.use(null, texts, false);
   places.use(null, texts);
   map?.destroy();
   map = null;
@@ -123,17 +147,30 @@ async function showWaypoint(place) {
   waypointName = label ?? (near !== null && near.distance < POSTAL_NEAR_M ? `${texts.postal} ${near.code}` : '');
   const route = await map.navigateTo(waypoint);
   if (route !== null || waypoint === null || isOld()) return;
-  byId('turn').textContent = texts.noRoad;
-  byId('rest').textContent = waypointName;
-  card.hidden = false;
+  showCard('pin', '', texts.noRoad, waypointName);
 }
 
-/** A click on a blip or on a marker of another resource. The pin of the waypoint has no place in the list. */
-function clickPlace(name) {
-  const place = places.get(name);
+function clickMap({ x, y }) {
+  panel.leave();
+  if (clickSetsWaypoint) post('setWaypoint', { x, y });
+}
+
+/** A click on a place, or on the mark that the list has put on one. The pin of the waypoint is no place. */
+function clickPlace(id) {
+  const place = id === 'visit' ? panel.visited() : places.get(id);
   if (place === undefined) return;
-  if (name.startsWith('marker:')) post('clickMarker', { name });
+  panel.leave();
+  if (place.id.startsWith('marker:')) post('clickMarker', { name: place.id });
   if (clickSetsWaypoint) post('setWaypoint', { x: place.x, y: place.y });
+}
+
+/** A name that is cut off at the right edge of the map goes to the left side of its picture. */
+function keepInside({ target }) {
+  const name = target.closest('.rnk-map-marker')?.querySelector('.rnk-map-label');
+  if (!name) return;
+  name.removeAttribute('data-left');
+  const isCut = name.getBoundingClientRect().right > page.getBoundingClientRect().right;
+  name.toggleAttribute('data-left', isCut);
 }
 
 /** The codes that other resources have added, moved or removed. `original`: the code is as in the file again. */
@@ -153,13 +190,20 @@ function showPostal(found) {
 }
 
 function showProgress({ distance, duration, nextTurn, arrived }) {
-  card.hidden = arrived;
   const minutes = Math.max(1, Math.round(duration / 60));
+  const rest = [lengthText(distance), `${minutes} ${texts.min}`, waypointName].filter(Boolean).join(', ');
   const isHere = nextTurn.distance < 5;
-  byId('turn').textContent = isHere
-    ? nextTurn.instruction
-    : `${lengthText(nextTurn.distance)}: ${nextTurn.instruction}`;
-  byId('rest').textContent = [lengthText(distance), `${minutes} ${texts.min}`, waypointName].filter(Boolean).join(', ');
+  showCard(`turn-${nextTurn.kind}`, isHere ? '' : lengthText(nextTurn.distance), nextTurn.instruction, rest);
+  card.hidden = arrived;
+}
+
+/** `picture`: the name of an icon in index.html. */
+function showCard(picture, distance, turn, rest) {
+  byId('turn-picture').setAttribute('href', `#glyph-${picture}`);
+  byId('distance').textContent = distance;
+  byId('turn').textContent = turn;
+  byId('rest').textContent = rest;
+  card.hidden = false;
 }
 
 function lengthText(metres) {
@@ -185,18 +229,26 @@ async function tellReady() {
 const actions = {
   open,
   close,
-  player: ({ player }) => map?.setPlayer(player),
+  player: (message) => {
+    player = message.player;
+    map?.setPlayer(player);
+  },
   waypoint: ({ waypoint: place }) => map && showWaypoint(place),
   markers: (change) => map && places.change(change),
   postals: ({ postals }) => map && changePostals(postals),
 };
 window.addEventListener('message', ({ data }) => actions[data.action]?.(data));
 
-const search = createSearch(showPostal);
-const places = createPlaces();
+const places = createPlaces((isListNew) => {
+  panel.change(isListNew);
+  search.rename();
+});
+const panel = createPanel(places, () => player);
+const search = createSearch(panel, showPostal);
 byId('close').addEventListener('click', () => post('close'));
 byId('clear').addEventListener('click', () => post('clearWaypoint'));
 byId('follow').addEventListener('click', () => map.setFollow(true));
+byId('map').addEventListener('pointerover', keepInside);
 window.addEventListener('keydown', ({ key }) => {
   if (key === 'Escape' && map !== null && !search.clear()) post('close');
 });
