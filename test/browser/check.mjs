@@ -291,7 +291,7 @@ await check('the search takes a postal code, goes there and sets the waypoint', 
   assert.ok(await browser.run(() => document.getElementById('fold').hidden));
 });
 
-/** Opens the page of the resource as client.lua does: `places` are blips and markers. The page has them in `sent`. */
+/** Opens the page of the resource as client.lua does: `places` are blips and markers. */
 async function openPage(places, shown = places.length, options = {}) {
   await browser.goto(`${address}/release/rnk-map/web/index.html`);
   const message = { action: 'open', language: 'en', theme: 'dark', postals: 'hover', zoom: 4, clickSetsWaypoint: true };
@@ -1983,6 +1983,35 @@ await check('a CSS reset of the page does not let the map out of its element', a
   });
   assert.deepEqual(boxes, [[50, 50, 300, 200], [40, 30], 'width: 300px; height: 200px; margin: 50px 42px;']);
 });
+
+await check(
+  'on a larger screen the page of the resource grows with it, stays sharp and takes clicks where they are',
+  async () => {
+    const look = async () =>
+      browser.run(() => {
+        const canvas = document.querySelector('.rnk-map-ground canvas');
+        const { left, top, right, bottom } = document.getElementById('page').getBoundingClientRect();
+        const button = document.getElementById('fold').getBoundingClientRect();
+        return [[canvas.width, canvas.height], [left, top, right, bottom], button.height];
+      });
+    await openPage([SHOP]);
+    assert.deepEqual(await look(), [[1152, 648], [64, 36, 1216, 684], 44]);
+    await browser.resize({ width: 3840, height: 2160 });
+    try {
+      // The screen changes while the map is open, and then the map opens on it.
+      for (let i = 0; i < 2; i += 1) {
+        await pause(FADED_MS);
+        assert.deepEqual(await look(), [[3456, 1944], [192, 108, 3648, 2052], 88]);
+        await click(1920 + 200, 1080);
+        await waitFor(() => document.getElementById('rest').textContent.endsWith(', 24/7'));
+        await openPage([SHOP]);
+      }
+      writeFileSync(join(pictures, 'page-4k.png'), await browser.picture());
+    } finally {
+      await browser.resize({});
+    }
+  },
+);
 
 await check('a map of 150 to 75 pixels fits its element on a sharp screen', async () => {
   await browser.resize({ deviceScaleFactor: 2 });

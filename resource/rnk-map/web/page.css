@@ -83,9 +83,16 @@ body {
 
 /* The game stays visible around the map. */
 #page {
+  /* All of it is drawn larger on a large screen: page.js sets this. */
+  --scale: 1;
   position: fixed;
-  inset: 5vh 5vw;
+  top: 5vh;
+  left: 5vw;
+  width: calc(90vw / var(--scale));
+  height: calc(90vh / var(--scale));
   overflow: hidden;
+  transform: scale(var(--scale));
+  transform-origin: 0 0;
   color: var(--text-primary);
   border-radius: 16px;
   box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
@@ -787,7 +794,7 @@ button:focus-visible {
 /* On the map --------------------------------------------------------------------------------------------------------------- */
 
 /* The pin of the waypoint stands over the blips, and the place of the list over both. */
-.rnk-map-marker[data-id='waypoint'] {
+.rnk-map-marker[data-id^='waypoint'] {
   z-index: 1;
 }
 

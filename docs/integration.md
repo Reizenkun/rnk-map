@@ -24,7 +24,7 @@ export function closeMapApp() {
 - **The element needs a height.** `height: 100%` works only when each parent has a height too.
 - **The style sheet comes first.** Link it in your page. When you add it with JavaScript, wait for its `load` event before you call `createMap`.
 - **Rounded corners:** set `overflow: hidden` and `border-radius` on the element.
-- **A phone that is drawn smaller with `transform: scale()`:** clicks and drags still hit the right place. The map is sharper when you use `zoom` or a real size.
+- **A phone that is drawn larger or smaller with `transform: scale()`:** clicks and drags still hit the right place. Drawn larger, the map stays sharp. Drawn smaller, it is sharper when you use `zoom` or a real size.
 - **Buttons over the map:** put them beside the element of the map, not into it, and give them `position: absolute`.
 
 ## Vite, webpack and other bundlers

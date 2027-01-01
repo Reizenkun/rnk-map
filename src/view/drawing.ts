@@ -24,6 +24,8 @@ const RETRY_MS = 5000;
 /** The view rests when it has not changed for this many milliseconds. */
 const REST_MS = 130;
 const NO_CODES: readonly PostalCode[] = [];
+/** A scale below this one comes from the rounding of a size. */
+const LEAST_SCALE = 1.01;
 /** The renderer smooths the edges itself, and an opaque canvas needs no mixing with the page. */
 const CONTEXT: WebGLContextAttributes = { alpha: false, antialias: false, depth: false, stencil: false };
 
@@ -53,10 +55,20 @@ interface Surface {
   readonly listeners: AbortController;
 }
 
+/**
+ * The pixels of the screen in a CSS pixel of an element: CSS can draw it larger. An element that is smaller for a moment,
+ * because it opens, counts in its own size.
+ */
+function pixelRatioOf(element: HTMLElement): number {
+  const scale = element.getBoundingClientRect().width / element.offsetWidth;
+  return scale > LEAST_SCALE ? devicePixelRatio * scale : devicePixelRatio;
+}
+
 export class Drawing {
   readonly #options: DrawingOptions;
   readonly #nameLayer: NameLayer;
   #view: View | null = null;
+  #pixelRatio: number;
   #surface: Surface | null = null;
   /** The last line of a route. It stays until it has faded out. */
   #route: Pick<Line, 'x' | 'y'> = { x: [], y: [] };
@@ -91,6 +103,7 @@ export class Drawing {
 
   constructor(options: DrawingOptions) {
     this.#options = options;
+    this.#pixelRatio = pixelRatioOf(options.box);
     this.#postalMode = options.postals;
     this.#nameLayer = new NameLayer(options.names);
     if (!options.ground.isConnected) return;
@@ -105,6 +118,11 @@ export class Drawing {
   /** Whether a picture is on the screen. */
   get isOpen(): boolean {
     return this.#surface !== null;
+  }
+
+  /** The pixels of the screen in a CSS pixel of the map. */
+  get pixelRatio(): number {
+    return this.#pixelRatio;
   }
 
   /**
@@ -128,6 +146,7 @@ export class Drawing {
     clearTimeout(this.#restTimer);
     this.#restTimer = setTimeout(() => {
       this.#isAtRest = true;
+      this.#pixelRatio = pixelRatioOf(this.#options.box);
       this.#drawNames();
       this.#drawGround();
     }, REST_MS);
@@ -254,6 +273,7 @@ export class Drawing {
       this.#state = 'open';
       this.#isRouteNew = true;
       this.#zones = null;
+      this.#pixelRatio = pixelRatioOf(this.#options.box);
       this.#drawGround();
       // After a lost context the names are still there.
       if (this.#nameData === null) {
@@ -315,15 +335,26 @@ export class Drawing {
     return { canvas, gl, renderer, codeLayer, listeners };
   }
 
-  /** The window moved to a screen of another density, or the zoom of the page changed. A query matches one value only. */
   #watchPixelRatio(signal: AbortSignal): void {
-    const query = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
     const follow = (): void => {
+      const pixelRatio = pixelRatioOf(this.#options.box);
+      if (pixelRatio === this.#pixelRatio) return;
+      this.#pixelRatio = pixelRatio;
       this.#drawNames();
       this.#drawGround();
-      this.#watchPixelRatio(signal);
     };
-    query.addEventListener('change', follow, { once: true, signal });
+    // The window moved to a screen of another density, or the zoom of the page changed. A query matches one value only.
+    const watchScreen = (): void => {
+      const query = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+      const next = (): void => {
+        follow();
+        watchScreen();
+      };
+      query.addEventListener('change', next, { once: true, signal });
+    };
+    watchScreen();
+    // A page can fit the scale of the map to its window.
+    window.addEventListener('resize', follow, { signal });
   }
 
   #close(): void {
@@ -343,7 +374,7 @@ export class Drawing {
   #drawGround(): void {
     if (this.#surface === null || this.#view === null) return;
     const { canvas, renderer, codeLayer } = this.#surface;
-    const pixelRatio = devicePixelRatio;
+    const pixelRatio = this.#pixelRatio;
     const width = Math.max(1, Math.round(this.#view.width * pixelRatio));
     const height = Math.max(1, Math.round(this.#view.height * pixelRatio));
     // A canvas that is given a size, even its own, takes new memory.
@@ -388,7 +419,7 @@ export class Drawing {
   #drawNames(): void {
     if (this.#names === null || this.#view === null || this.#surface === null) return;
     this.#names.follow(this.#view, this.#isAtRest);
-    this.#nameLayer.draw(this.#view, this.#names.shown, this.#isAtRest);
+    this.#nameLayer.draw(this.#view, this.#names.shown, this.#isAtRest, this.#pixelRatio);
     this.#animate();
   }
 

@@ -264,6 +264,13 @@ const actions = {
 };
 window.addEventListener('message', ({ data }) => actions[data.action]?.(data));
 
+/** The page is made for a screen of 1920 by 1080. On a larger one it grows with the screen, on a smaller one it does not shrink. */
+function fitScreen() {
+  page.style.setProperty('--scale', Math.max(1, Math.min(innerWidth / 1920, innerHeight / 1080)));
+}
+window.addEventListener('resize', fitScreen);
+fitScreen();
+
 const places = createPlaces((isListNew) => {
   panel.change(isListNew);
   search.rename();

@@ -10,12 +10,14 @@
 - `import.lua` and `import.js`: one line in a resource with blips tells the map their names, their categories and the size of its zones.
 - Exports for other resources: `SetMarker` and `RemoveMarker` for markers of your own, `SetZone` and `RemoveZone` for zones, `SetPostal` and `RemovePostal` for postal codes. The event `rnk-map:markerClicked` tells a click on such a marker.
 - The icons are smaller when the map is far, and the arrow of the player is smaller too.
+- On a screen larger than 1920 × 1080 the whole page grows with the screen: buttons, names and icons look as large at 1440p and 4K as at 1080p.
 - What comes and goes does so smoothly: the map itself, the icons, the zones, the line of the route, the postal codes, the list and the card. A player who wants no motion gets the map, the icons and the page at once.
 - With `Config.Postals = 'always'` the postal codes stand on the map at every zoom: far away some of them, near all of them.
 - `rnk-map:closed` also comes when `rnk-map` stops while the map is open.
 - Library: `setPostal` adds a postal code of your own to a map, moves one or removes it, and `searchPostals` finds the codes that start with a text. The layer for Leaflet has both.
 - Library: `setZone` puts a coloured circle, box or any other shape on the ground. The layer for Leaflet has it too. `--rnk-map-zone-opacity` and `--rnk-map-zone-white` are new CSS variables.
 - Library: a marker can show its label only under the cursor (`labelMode: 'hover'`).
+- Library: a map in an element that CSS draws larger, with `transform: scale()`, stays sharp.
 - Library: the box of the map has the zoom as a whole number in `data-zoom`, so your CSS can change the size of the icons with it.
 - The next turn names the street behind the crossing. About 2.5 % of the texts had no name or a wrong one: that of a short piece of road inside the crossing, or that of a street behind the turn after it.
 - Tunnels of the railway and the metro, a covered canal and pits do not look like roads any more: each kind has its own colour. A road under a bridge or in a tunnel has nearly the colour of the other roads. An alley below a freeway does not cut it any more, and some tracks and streets have the right colour now.

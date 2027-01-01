@@ -337,7 +337,7 @@ export class RnkMapView implements MapView {
     const { view } = this.#camera;
     if (view.width === 0 || view.height === 0) return;
     this.#drawing.place(view);
-    this.#markers.place(view);
+    this.#markers.place(view, this.#drawing.pixelRatio);
     this.#markers.placePlayer(view, this.#player.pose);
     // For the styles of the page. The browser reads them again only when the whole number changes.
     const zoom = String(Math.floor(this.#camera.look.zoom));

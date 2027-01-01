@@ -45,9 +45,9 @@ export class NameLayer {
   /**
    * At rest the names stand on whole pixels of the screen, and so does a name that comes: the browser keeps the picture of
    * the first place, and one between two pixels stays soft. While the zoom changes, that picture is stretched. Its letters
-   * are painted in the new size at rest.
+   * are painted in the new size at rest. `pixelRatio`: the pixels of the screen in a CSS pixel.
    */
-  draw(view: View, names: ReadonlyMap<MapName, Fade>, isAtRest: boolean): void {
+  draw(view: View, names: ReadonlyMap<MapName, Fade>, isAtRest: boolean, pixelRatio: number): void {
     for (const [name, { element }] of this.#layers) {
       if (names.has(name)) continue;
       element.remove();
@@ -70,21 +70,22 @@ export class NameLayer {
         this.#layers.set(name, layer);
         this.#sheet.append(layer.element);
       }
-      if (isNew || !isDrag) this.#place(layer, name, view, way, isNew || isAtRest);
+      if (isNew || !isDrag) this.#place(layer, name, view, way, isNew || isAtRest ? pixelRatio : null);
       if (layer.opacity === fade.opacity) continue;
       layer.opacity = fade.opacity;
       layer.element.style.opacity = String(Math.max(fade.opacity, FIRST_OPACITY));
     }
   }
 
-  #place(layer: Layer, name: MapName, view: View, way: { left: number; top: number }, isSharp: boolean): void {
+  /** With a `pixelRatio` the name becomes sharp. Without one it is on its way. */
+  #place(layer: Layer, name: MapName, view: View, way: { left: number; top: number }, pixelRatio: number | null): void {
     const { style } = layer.element;
     const growth = growthOf(name, view);
-    if (isSharp && layer.growth !== growth) {
+    if (pixelRatio !== null && layer.growth !== growth) {
       layer.growth = growth;
       style.fontSize = `${NAME_STYLES[name.kind].sizePx * growth}px`;
     }
-    const steps = isSharp ? devicePixelRatio : 100;
+    const steps = pixelRatio ?? 100;
     const { left, top } = toScreen(view, name.x, name.y);
     const [x, y] = [Math.round(left * steps) / steps - way.left, Math.round(top * steps) / steps - way.top];
     style.transform = `translate(${x}px, ${y}px) scale(${growth / layer.growth})`;

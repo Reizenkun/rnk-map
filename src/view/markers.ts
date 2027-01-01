@@ -115,7 +115,8 @@ export class Markers {
     return element.closest<HTMLElement>('.rnk-map-marker')?.dataset.id ?? null;
   }
 
-  place(view: View): void {
+  /** Whole pixels of the screen keep the pictures and the letters sharp. `pixelRatio`: how many are in a CSS pixel. */
+  place(view: View, pixelRatio: number): void {
     // The markers of the first picture come with the whole map.
     const isCalm = !this.#host.isConnected || this.#isCalm();
     this.#takeAway(isCalm);
@@ -128,8 +129,8 @@ export class Markers {
         left > -MARGIN_PX && top > -MARGIN_PX && left < view.width + MARGIN_PX && top < view.height + MARGIN_PX;
       if (!isNear) root.remove();
       else {
-        // Whole pixels keep the pictures and the letters sharp.
-        root.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+        const [x, y] = [left, top].map((value) => Math.round(value * pixelRatio) / pixelRatio);
+        root.style.transform = `translate(${x}px, ${y}px)`;
         if (isNew && !isCalm) coming.push(root);
         else if (root.parentNode === null) this.#sheet.append(root);
       }
