@@ -90,10 +90,11 @@ export function createPlaces(onChange) {
     },
     /** The place with this id, or `undefined`. */
     get: (id) => entries.get(id)?.place,
-    /** The label of the marker at a point, or `undefined`. */
+    /** The label of the marker that shows at a point, or `undefined`. */
     labelAt(point) {
       const isHere = ({ x, y }) => Math.hypot(x - point.x, y - point.y) < SAME_PLACE_M;
-      return [...entries.values()].find((entry) => isHere(entry.place) && entry.place.label)?.place.label;
+      const shown = [...entries.values()].filter(({ place, type }) => !isZone(place) && isOn(type));
+      return shown.find(({ place }) => isHere(place) && place.label)?.place.label;
     },
     isOn,
     /** Shows or hides a type, a category or all places. */

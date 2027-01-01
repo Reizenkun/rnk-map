@@ -385,9 +385,25 @@ async function press(selector, text = '') {
 }
 
 await check('a click on a blip sets the waypoint on it, and the card names it', async () => {
-  await openPage([SHOP, GANG]);
+  await openPage([SHOP, { ...GANG, zone: { radius: 90 } }], 1);
+  const setWaypoint = ({ x, y }) =>
+    browser.run((waypoint) => window.postMessage({ action: 'waypoint', waypoint }), { x, y });
+  const cardEndsWith = (end) =>
+    waitFor((text) => new RegExp(`${text}$`).test(document.getElementById('rest').textContent), end);
+  const noName = ' min(, postal \\d+)?';
   await click(740, 360);
-  await waitFor(() => document.getElementById('rest').textContent.endsWith('24/7'));
+  await cardEndsWith(', 24/7');
+
+  // It does not name a zone, and no place that the player has turned off.
+  await setWaypoint(GANG);
+  await cardEndsWith(noName);
+  await click(740, 360);
+  await cardEndsWith(', 24/7');
+  await press('#fold');
+  await press('[aria-label="Shops"]');
+  await setWaypoint(SHOP);
+  await cardEndsWith(noName);
+  await browser.run(() => localStorage.clear());
 });
 
 /** The rows of the list, each as its name, its number and whether its places show. An empty list: it is closed. */
