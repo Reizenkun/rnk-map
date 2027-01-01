@@ -14,7 +14,7 @@
 - Library: a marker can show its label only under the cursor (`labelMode: 'hover'`).
 - Library: the box of the map has the zoom as a whole number in `data-zoom`, so your CSS can change the size of the icons with it.
 - The next turn names the street behind the crossing. About 2.5 % of the texts had no name or a wrong one: that of a short piece of road inside the crossing, or that of a street behind the turn after it.
-- Tunnels of the railway and the metro, a covered canal and pits do not look like roads any more: each kind has its own colour. A road under a bridge or in a tunnel has nearly the colour of the other roads.
+- Tunnels of the railway and the metro, a covered canal and pits do not look like roads any more: each kind has its own colour. A road under a bridge or in a tunnel has nearly the colour of the other roads. An alley below a freeway does not cut it any more, and some tracks and streets have the right colour now.
 
 If you keep your own `config.lua`, it works as it is, and the map shows the blips. The new lines are `Config.Blips = true`, where `false` turns the blips off, and `Config.BlipCategories = {}` for your own groups.
 
