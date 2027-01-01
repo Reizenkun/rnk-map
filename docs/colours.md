@@ -26,10 +26,10 @@ To change a colour in one theme only:
 | `--rnk-map-city`                                               | Ground of the city.                                                      |
 | `--rnk-map-sand`, `-dirt`, `-rock`, `-marsh`, `-wood`, `-park` | Kinds of ground.                                                         |
 | `--rnk-map-hill-low`, `-hill-high`                             | Hills. They lie over the other colours, so keep them nearly transparent. |
-| `--rnk-map-building`                                           | Buildings.                                                               |
+| `--rnk-map-building`                                           | Buildings. A pit has a colour between this one and that of the land.     |
 | `--rnk-map-road-small`                                         | Small roads, paths and parking lots.                                     |
-| `--rnk-map-road`, `-road-shade`                                | Roads, and roads under a bridge.                                         |
-| `--rnk-map-rail`, `-rail-shade`                                | Rails, and rails under a bridge.                                         |
+| `--rnk-map-road`, `-road-shade`                                | Roads, and roads under a bridge or in a tunnel.                          |
+| `--rnk-map-rail`, `-rail-shade`                                | Rails, and rails under a bridge or in a tunnel.                          |
 | `--rnk-map-name`, `-name-road`, `-name-water`, `-name-nature`  | Names.                                                                   |
 | `--rnk-map-name-postal`                                        | The postal codes on the map.                                             |
 | `--rnk-map-name-halo`                                          | The edge around the letters, and the ground of the label at the cursor.  |
