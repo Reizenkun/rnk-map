@@ -585,6 +585,17 @@ await check('a label can come under the cursor only, in place of the postal code
   await move(700, 340);
   assert.equal(await browser.run(label), '');
   assert.notEqual(await browser.run(hoverText), '');
+  // A marker without a name has nothing to show in place of the code.
+  for (const name of ['', undefined]) {
+    await browser.run((text) => map.setMarker('shop', { x: 0, y: -1500, label: text, labelMode: 'hover' }), name);
+    await pause(100);
+    await move(640, 340);
+    assert.notEqual(await browser.run(hoverText), '');
+    await move(700, 340);
+  }
+  // All pictures are one layer, also those without a name: with 300 layers a drag costs four times as much.
+  const layer = () => getComputedStyle(document.querySelector('.rnk-map-marker')).willChange;
+  assert.equal(await browser.run(layer), 'auto');
 });
 
 // At zoom 4 a pixel is 3.037 metres. The places of these zones are pixels from the middle of the view.
@@ -859,6 +870,9 @@ await check(
     await browser.run(() => map.setMarker('shop', { x: 0, y: -1500, label: 'Shop', labelMode: 'hover' }));
     await pause(100);
     assert.equal(await hoverAt(0, 15), '');
+    await browser.run(() => map.setMarker('shop', { x: 0, y: -1500, labelMode: 'hover' }));
+    await pause(100);
+    assert.equal(await hoverAt(0, 16), 'Box');
     await browser.run(() => map.setMarker('shop', null));
 
     const [[code, x, y]] = await readData('postals.json');

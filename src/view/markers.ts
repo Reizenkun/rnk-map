@@ -46,8 +46,8 @@ function fill(root: HTMLElement, { icon, label, labelMode, color }: Marker): voi
     text.className = 'rnk-map-label';
     text.textContent = label;
     body.append(text);
+    if (labelMode === 'hover') root.classList.add('rnk-map-label-on-hover');
   }
-  root.classList.toggle('rnk-map-label-on-hover', labelMode === 'hover');
   root.replaceChildren(body);
 }
 
@@ -81,6 +81,7 @@ export class Markers {
     const root = known?.root ?? document.createElement('div');
     root.className = 'rnk-map-marker';
     root.dataset.id = id;
+    root.dataset.labelMode = marker.labelMode ?? 'always';
     fill(root, marker);
     this.#markers.set(id, { root, marker: { ...marker } });
   }

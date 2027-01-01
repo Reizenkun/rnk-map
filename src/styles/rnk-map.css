@@ -282,7 +282,7 @@
   will-change: transform;
 }
 
-.rnk-map-label-on-hover {
+.rnk-map-marker[data-label-mode='hover'] {
   will-change: auto;
 }
 
