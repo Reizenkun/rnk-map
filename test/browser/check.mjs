@@ -391,7 +391,7 @@ await check('a blip has the icon of the game in its colour, and one without an i
     [740, 360],
     [740 + 9, 360],
     [540, 360],
-    [540 + 9, 360],
+    [540 + 8, 360],
   ]);
   shop.forEach((value, i) => near(value, [0x71, 0xcb, 0x71][i], 8));
   assert.ok(Math.max(...edge) < 40, `the edge is ${edge}`);
@@ -403,6 +403,22 @@ await check('a blip has the icon of the game in its colour, and one without an i
     await browser.run(() => document.querySelector('.rnk-map-marker:hover .rnk-map-label').textContent),
     '24/7',
   );
+});
+
+await check('a blip has the scale that its script gave it, and a small one is easy to hit', async () => {
+  const small = { ...SHOP, id: 'blip:2', x: -304, scale: 0.5 };
+  const width = () => document.querySelector("[data-id='blip:2'] .icon").getBoundingClientRect().width;
+  await openPage([SHOP, small]);
+  assert.equal(await browser.run(width), 14);
+  // The picture ends 7 pixels from its middle.
+  await move(540 - 9, 360);
+  assert.equal(await browser.run(() => document.querySelector('.rnk-map-marker:hover')?.dataset.id), 'blip:2');
+  await browser.run((data) => window.postMessage(data), {
+    action: 'markers',
+    set: [{ ...small, scale: 1.5 }],
+    remove: [],
+  });
+  await waitFor(() => document.querySelector("[data-id='blip:2'] .icon").getBoundingClientRect().width === 42);
 });
 
 await check('the icons are smaller when the map is far, and stay on their place', async () => {

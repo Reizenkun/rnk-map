@@ -16,7 +16,7 @@ If you have a language file of your own, it needs six new names for the island: 
 - The search field finds places by their name too, and the arrow keys go through the list.
 - The controls of the resource have a new look in both themes. The card of the route shows the next turn as a picture, and the name of a blip stands beside its icon on a plain ground. The colours are variables at the top of `web/page.css`.
 - Coloured zones, as the pause map of the game has them: the circles of `AddBlipForRadius`, the rectangles of `AddBlipForArea`, and zones of any shape from other resources. They lie over the roads and under the route, and the name of a zone comes at the cursor.
-- `import.lua` and `import.js`: one line in a resource with blips tells the map their names, their categories and the size of its zones.
+- `import.lua` and `import.js`: one line in a resource with blips tells the map their names, their categories and their scales, and the size of its zones.
 - Exports for other resources: `SetMarker` and `RemoveMarker` for markers of your own, `SetZone` and `RemoveZone` for zones, `SetPostal` and `RemovePostal` for postal codes. The event `rnk-map:markerClicked` tells a click on such a marker.
 - The icons are smaller when the map is far, and the arrow of the player is smaller too.
 - On a screen larger than 1920 × 1080 the whole page grows with the screen: buttons, names and icons look as large at 1440p and 4K as at 1080p.

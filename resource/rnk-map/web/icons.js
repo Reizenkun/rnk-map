@@ -48,9 +48,9 @@ function createCanvas() {
 function dotOf(colour) {
   const canvas = createCanvas();
   const context = canvas.getContext('2d');
-  context.arc(SIZE_PX / 2, SIZE_PX / 2, SIZE_PX * 0.3, 0, 2 * Math.PI);
+  context.arc(SIZE_PX / 2, SIZE_PX / 2, SIZE_PX * 0.275, 0, 2 * Math.PI);
   context.fillStyle = colour;
-  context.lineWidth = SIZE_PX * 0.1;
+  context.lineWidth = SIZE_PX * 0.09;
   context.stroke();
   context.fill();
   return canvas;

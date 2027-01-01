@@ -9,13 +9,15 @@ const SAME_PLACE_M = 2;
 
 /** What `setMarker` of the library takes, or `setZone` for a zone. */
 function markerOf(place) {
-  const { x, y, label, color, zone } = place;
+  const { x, y, label, color, scale, zone } = place;
   const ownColour = color === undefined ? undefined : colourOf(color);
   if (zone?.points !== undefined) {
     return { ...zone, label, color: ownColour, points: zone.points.map(([east, north]) => ({ x: east, y: north })) };
   }
   if (zone !== undefined) return { ...zone, x, y, label, color: ownColour };
-  return { x, y, label, labelMode: 'hover', icon: pictureOf(place), color: ownColour };
+  const icon = pictureOf(place);
+  if (scale !== undefined) icon.style.setProperty('--blip-scale', scale);
+  return { x, y, label, labelMode: 'hover', icon, color: ownColour };
 }
 
 const isZone = (place) => place.zone !== undefined;
@@ -54,7 +56,7 @@ export function createPlaces(onChange) {
     // The game gives the number of a blip that is gone to a new one, so a marker can come in place of a zone.
     if (known !== undefined && isZone(known.place) !== isZone(place)) show(known, false);
     // A marker that only moves keeps its picture.
-    const isMove = known?.type === type && !isZone(place);
+    const isMove = known?.type === type && known.place.scale === place.scale && !isZone(place);
     const entry = { place, type, marker: isMove ? { ...known.marker, x: place.x, y: place.y } : markerOf(place) };
     entries.set(place.id, entry);
     show(entry, isOn(type));

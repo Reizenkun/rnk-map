@@ -78,7 +78,7 @@ client_scripts {
 }
 ```
 
-It also tells the category of a blip, and the size of the circles of `AddBlipForRadius` and of the rectangles of `AddBlipForArea` with their `SetBlipRotation`. The game tells this size to nobody else, so without the line the map leaves these zones out. The map takes the opacity of a zone from `SetBlipAlpha`. If the script sets none, the streets stay visible under the zone.
+It also tells the category of a blip and its scale from `SetBlipScale`, and the size of the circles of `AddBlipForRadius` and of the rectangles of `AddBlipForArea` with their `SetBlipRotation`. The game tells this size to nobody else, so without the line the map leaves these zones out. The map takes the opacity of a zone from `SetBlipAlpha`. If the script sets none, the streets stay visible under the zone.
 
 - `shared_script '@rnk-map/import.lua'` works too.
 - Scripts in JavaScript need `'@rnk-map/import.js'`. A resource with scripts in both languages needs both lines.

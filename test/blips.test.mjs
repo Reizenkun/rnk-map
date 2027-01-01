@@ -54,7 +54,7 @@ const NATIVES = `
   function AddBlipForCoord(x, y) return add(1, 4, x, y) end
   function AddBlipForEntity() return add(1, 2, 0.0, 0.0) end
   function AddBlipForRadius(x, y) return add(9, 7, 0.0, 0.0) end
-  function AddBlipForArea(x, y) return add(5, 11, 1.0, 2.0) end
+  function AddBlipForArea(x, y) return add(1, 11, 1.0, 2.0) end
   function SetBlipRotation() end
   function SetBlipSquaredRotation() end
   function RemoveBlip(blip) Game.blips[blip] = nil return nil, 'removed', nil end
@@ -236,6 +236,22 @@ test('the import tells the size of the circles and the rectangles of the game, a
   assert.equal(change('env.SetBlipSquaredRotation(area, 12.5)'), '1 1 blip:202 1.0,2.0 rnil 200.0x60.0/12.5 0.4 []');
   assert.equal(change('Game.blips[area].alpha = 51'), '1 1 blip:202 1.0,2.0 rnil 200.0x60.0/12.5 0.2 []');
   assert.equal(change('env.SetBlipScale(circle, 80.0)'), '1 1 blip:201 0.0,0.0 r80.0 nilxnil/nil nil []');
+  // A colour of its own has an opacity, and the zone gets both apart from each other.
+  const red = 'Game.blips[area].alpha = 255 Game.blips[area].colour = 0xFF000033';
+  assert.equal(change(red), '1 1 blip:202 1.0,2.0 rnil 200.0x60.0/12.5 0.2 []');
+  assert.equal(run("return Game.last('markers').set[1].color == 0xFF0000FF & 0xFFFFFFFF"), 'true');
+});
+
+test('the import tells the scale of a blip, and that of a zone is its size', () => {
+  const run = startWithImport();
+  run(`icon = env.AddBlipForCoord(1.0, 2.0) env.SetBlipScale(icon, 0.6)
+    area = env.AddBlipForArea(1.0, 2.0, 3.0, 200.0, 60.0) env.SetBlipScale(area, 90.0)
+    Game.exports.Open() found = {}
+    for _, m in ipairs(Game.last('open').blips) do found[m.id] = m end`);
+  assert.equal(run("return found['blip:201'].scale, found['blip:202'].scale"), '0.6 nil');
+  assert.equal(run("return surface(found['blip:202'])"), '1.0,2.0 rnil 90.0x90.0/0.0 nil []');
+  run('Game.messages = {} env.SetBlipScale(icon, 1.2) Game.pass(1500)');
+  assert.equal(run("local set = Game.last('markers').set return #set, set[1].scale"), '1 1.2');
 });
 
 test('a blip that is gone without a word leaves nothing for a new one with its handle', () => {
@@ -363,7 +379,7 @@ test('a fault of the import or of the map does not reach the script', () => {
 test('the import for JavaScript does the same', () => {
   const events = {};
   const told = [];
-  const alive = new Set([1, 2, 3, 4]);
+  const alive = new Set([1, 2, 3, 4, 5]);
   let last = 0;
   const game = {
     on: (name, handler) => (events[name] = handler),
@@ -398,6 +414,8 @@ test('the import for JavaScript does the same', () => {
   game.AddBlipForRadius(1, 2, 3, 150);
   game.SetBlipRotation(game.AddBlipForArea([1, 2, 3], 200, 60), 30);
   game.SetBlipRotation(shop, 90);
+  game.SetBlipScale(shop, 0.7);
+  game.SetBlipScale(game.AddBlipForArea([1, 2, 3], 200, 60), 90);
   alive.delete(3);
   const self = {};
   assert.equal(game.SetBlipCategory.call(self, shop, 10), self);
@@ -405,13 +423,18 @@ test('the import for JavaScript does the same', () => {
 
   events['rnk-map:askBlips']();
   assert.deepEqual(told, [
-    { 1: { name: 'Shop LTD No. 7', category: 10 }, 2: { radius: 80 }, 4: { size: [200, 60], heading: 30 } },
+    {
+      1: { name: 'Shop LTD No. 7', scale: 0.7, category: 10 },
+      2: { radius: 80 },
+      4: { size: [200, 60], heading: 30 },
+      5: { size: [90, 90] },
+    },
   ]);
   assert.deepEqual(game.RemoveBlip(shop, 'more'), ['removed', shop, 'more']);
   assert.deepEqual(told[1], { 1: false });
   // Another resource can have told something about the last blip with this handle.
-  assert.equal(game.AddBlipForCoord(1, 2), 5);
-  assert.deepEqual(told[2], { 5: false });
+  assert.equal(game.AddBlipForCoord(1, 2), 6);
+  assert.deepEqual(told[2], { 6: false });
   events['rnk-map:closed']();
   game.RemoveBlip(circle);
   assert.equal(told.length, 3);
