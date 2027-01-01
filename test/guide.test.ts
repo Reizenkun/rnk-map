@@ -36,13 +36,14 @@ const WAVES = Array.from({ length: 81 }, (_, i) => i * 10);
 const WAVY = { x: WAVES, y: WAVES.map(waveAt), at: WAVES, length: 800 };
 
 test('the line leaves the route only as far as its road has room', () => {
-  // The first half of the road is 8 m wide, the second one 20 m.
-  const line = lineOf({ ...WAVY, arcs: [0, 3], arcAt: [0, 400] }, [8, 20]);
-
-  const mostOff = (from: number, to: number): number =>
-    Math.max(...line.x.map((x, i) => (x > from && x < to ? Math.abs(line.y[i] - waveAt(x)) : 0)));
-  assert.ok(mostOff(0, 350) < 1, `${mostOff(0, 350)} m on the narrow road`);
-  assert.ok(mostOff(450, 800) > 2, `${mostOff(450, 800)} m on the wide road`);
+  const mostOff = (width: number): number => {
+    const line = lineOf({ ...WAVY, arcs: [0], arcAt: [0] }, [width]);
+    return Math.max(...line.x.map((x, i) => Math.abs(line.y[i] - waveAt(x))));
+  };
+  assert.ok(mostOff(8) < 1, `${mostOff(8)} m on a narrow road`);
+  assert.ok(mostOff(20) > 2, `${mostOff(20)} m on a wide road`);
+  // The map draws no road here, so there is no edge to stay away from.
+  assert.equal(mostOff(0), mostOff(20));
 });
 
 test('a short narrow piece of a wide road makes no step in the line', () => {

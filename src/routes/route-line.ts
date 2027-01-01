@@ -113,8 +113,9 @@ function limitsOf(
   let arc = 0;
   const limits = Array.from({ length: steps + 1 }, (_, place) => {
     while (route.arcAt[arc + 1] <= (route.length * place) / steps) arc += 1;
-    const room = widths[route.arcs[arc] >> 1] / 2 - ROOM_M;
-    return Math.min(MOST_OFF_M, Math.max(LEAST_OFF_M, room));
+    const width = widths[route.arcs[arc] >> 1];
+    // A road that the map does not draw has no edge to stay away from.
+    return width === 0 ? MOST_OFF_M : Math.min(MOST_OFF_M, Math.max(LEAST_OFF_M, width / 2 - ROOM_M));
   });
   return average(limits, LIMIT_M);
 }
