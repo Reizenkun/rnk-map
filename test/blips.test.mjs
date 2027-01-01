@@ -238,6 +238,28 @@ test('the import tells the size of the circles and the rectangles of the game, a
   assert.equal(change('env.SetBlipScale(circle, 80.0)'), '1 1 blip:201 0.0,0.0 r80.0 nilxnil/nil nil []');
 });
 
+test('a blip that is gone without a word leaves nothing for a new one with its handle', () => {
+  const run = startWithImport();
+  const zones = `area = env.AddBlipForArea(1.0, 2.0, 3.0, 200.0, 60.0) circle = env.AddBlipForRadius({ x = 1.0 }, 150.0)`;
+  const look = (code) =>
+    run(`Game.messages = {} ${code} Game.pass(1500)
+      local m = Game.last('markers') table.sort(m.remove) return list(m.set), table.concat(m.remove, ' ')`);
+  // The map does not show the last one, so it is not in the list of those that go.
+  run(`${zones} blip = env.AddBlipForCoord(3.0, 4.0) ${named('STRING', 'Old')} Game.blips[blip].display = 0
+    Game.exports.Open()`);
+  assert.equal(look('Game.blips = {}'), ' blip:201 blip:202');
+  const again = `Game.blips[area] = { sprite = 5, x = 1.0, y = 2.0, type = 11 }
+    Game.blips[circle] = { sprite = 9, x = 1.0, y = 2.0, type = 7 } Game.blips[blip] = { sprite = 1, x = 3.0, y = 4.0 }`;
+  assert.equal(look(again), 'blip:203 1 3.0,4.0 0 other nil ');
+
+  // The handle can come again before the next look: a circle then has no use for the size of a rectangle.
+  run(`${zones} Game.pass(1500)`);
+  assert.equal(
+    look('Game.blips[area], Game.blips[circle] = Game.blips[circle], Game.blips[area]'),
+    ' blip:204 blip:205',
+  );
+});
+
 test('a click on a marker of another resource tells its id and its resource, and one on a blip tells nothing', () => {
   const run = start({ config: 'Config.ClickSetsWaypoint = false' });
   run(`Game.caller = 'jobs' Game.exports.SetMarker('a', { x = 1, y = 2 }) Game.exports.Open()

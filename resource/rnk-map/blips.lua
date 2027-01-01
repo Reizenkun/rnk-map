@@ -41,22 +41,24 @@ end
 -- The circle or the rectangle of a blip for the page, or nil when no import has told its size. Only this function knows how
 -- the game counts: the first length of a rectangle runs from west to east, the second one from south to north, both from side
 -- to side, and a rotation is in degrees counter-clockwise.
-local function zoneOf(blip)
+local function zoneOf(blip, kind)
     local note = notes[blip] or {}
     local alpha = GetBlipAlpha(blip)
     -- A script that sets no opacity gets that of the map: a full colour would hide the streets.
     local opacity = alpha < 255 and alpha / 255 or nil
-    if note.size then
+    if kind == TYPE_AREA and note.size then
         return { width = note.size[1], height = note.size[2], heading = note.heading or 0.0, opacity = opacity }
+    elseif kind == TYPE_RADIUS and note.radius then
+        return { radius = note.radius, opacity = opacity }
     end
-    return note.radius and { radius = note.radius, opacity = opacity } or nil
+    return nil
 end
 
 -- The marker or the zone of a blip, or nil when the main map does not show it.
 local function read(blip, sprite)
     local kind = GetBlipInfoIdType(blip)
     local isZone = kind == TYPE_RADIUS or kind == TYPE_AREA
-    local zone = isZone and zoneOf(blip) or nil
+    local zone = isZone and zoneOf(blip, kind) or nil
     if not ON_MAIN_MAP[GetBlipInfoIdDisplay(blip)]
         or GetBlipAlpha(blip) == 0
         or blip == GetMainPlayerBlipId()
@@ -146,6 +148,12 @@ function Blips.readNext()
             show(blip, nil, set, remove)
         elseif marker.moves then
             show(blip, read(blip, marker.sprite), set, remove)
+        end
+    end
+    -- A new blip can get the handle of one that is gone. Those that are still shown were there a moment ago.
+    for blip in pairs(notes) do
+        if not shown[blip] and not DoesBlipExist(blip) then
+            notes[blip] = nil
         end
     end
     readSprites(nextSprite, math.min(nextSprite + SPRITES_IN_A_TICK - 1, LAST_SPRITE), set, remove)
