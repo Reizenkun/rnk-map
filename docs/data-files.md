@@ -66,7 +66,7 @@ Nodes and edges are whole numbers of variable length: seven bits in a byte, the 
 | signed   | The second node, as the difference to the first one                                                                                        |
 | byte     | Bits 0 to 2: 0 motorway, 1 ramp, 2 main road, 3 street, 4 minor road, 5 track. 32: the navigation avoids the road. 64: no route reaches it |
 | byte     | The lanes from the first node to the second in the high four bits, the lanes back in the low four. 0 closes a direction                    |
-| byte     | The width of the road in metres. Where each direction has an edge of its own, the width of its own side                                    |
+| byte     | The width of the drawn road in metres. Where a strip lies between the two directions, the width of its own side                            |
 | unsigned | The name: 0 for none, or its place in the list plus 1                                                                                      |
 | unsigned | The count of points between the two nodes                                                                                                  |
 |          | The points: x and y in steps of 0.1 m, each as the signed difference to the point before                                                   |

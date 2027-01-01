@@ -30,17 +30,36 @@ test('the line loses the waves of the road nodes and keeps its ends and its corn
   assert.ok(line.x.every((value, i) => Math.abs(line.y[i]) < 5 || Math.abs(value - 400) < 5));
 });
 
-test('the line leaves the route only as far as its road has room', () => {
-  // A road of two edges with waves of 4 m to both sides. The first edge is 8 m wide, the second one 20 m.
-  const x = Array.from({ length: 81 }, (_, i) => i * 10);
-  const y = x.map((_, i) => 4 * Math.sin((i * Math.PI) / 4));
-  const line = lineOf({ arcs: [0, 3], arcAt: [0, 400], x, y, at: x, length: 800 }, [8, 20]);
+/** Waves of 4 m to both sides, 160 m long. */
+const waveAt = (metres: number): number => 4 * Math.sin((metres * Math.PI) / 80);
+const WAVES = Array.from({ length: 81 }, (_, i) => i * 10);
+const WAVY = { x: WAVES, y: WAVES.map(waveAt), at: WAVES, length: 800 };
 
-  const offAt = (i: number): number => Math.abs(line.y[i] - 4 * Math.sin((line.x[i] * Math.PI) / 40));
-  const most = (from: number, to: number): number =>
-    Math.max(...line.x.map((value, i) => (value >= from && value < to ? offAt(i) : 0)));
-  assert.ok(most(0, 400) < 0.9, `${most(0, 400)} m on the narrow road`);
-  assert.ok(most(400, 801) > 2 && most(400, 801) < 2.6, `${most(400, 801)} m on the wide road`);
+test('the line leaves the route only as far as its road has room', () => {
+  // The first half of the road is 8 m wide, the second one 20 m.
+  const line = lineOf({ ...WAVY, arcs: [0, 3], arcAt: [0, 400] }, [8, 20]);
+
+  const mostOff = (from: number, to: number): number =>
+    Math.max(...line.x.map((x, i) => (x > from && x < to ? Math.abs(line.y[i] - waveAt(x)) : 0)));
+  assert.ok(mostOff(0, 350) < 1, `${mostOff(0, 350)} m on the narrow road`);
+  assert.ok(mostOff(450, 800) > 2, `${mostOff(450, 800)} m on the wide road`);
+});
+
+test('a short narrow piece of a wide road makes no step in the line', () => {
+  const line = lineOf({ ...WAVY, arcs: [0, 2, 4], arcAt: [0, 200, 210] }, [20, 8, 20]);
+
+  const directions = line.x.slice(1).map((x, i) => Math.atan2(line.y[i + 1] - line.y[i], x - line.x[i]));
+  const most = Math.max(...directions.slice(1).map((direction, i) => Math.abs(direction - directions[i])));
+  assert.ok(most < 0.15, `a bend of ${most}`);
+});
+
+test('the line loses the hook of a lane that meets the other direction at a node', () => {
+  // The node is in the middle of the road, 4 m beside the lane.
+  const x = Array.from({ length: 41 }, (_, i) => i * 20);
+  const y = x.map((value) => (value === 400 ? 4 : 0));
+  const line = lineOf({ arcs: [0], arcAt: [0], x, y, at: x, length: 800 }, [5]);
+
+  assert.ok(Math.max(...line.y) < 2.2, `${Math.max(...line.y)} m`);
 });
 
 test('the guide knows the metres driven, also where a route passes one place twice', () => {

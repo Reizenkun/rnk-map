@@ -26,7 +26,7 @@ export interface RoadFile {
   readonly flags: Uint8Array;
   /** The lanes from the first node to the second in the high four bits, the lanes back in the low four. 0 closes the direction. */
   readonly lanes: Uint8Array;
-  /** The width of the road in metres. Where each direction has an edge of its own, that of its own side. */
+  /** The width of the drawn road in metres. Where a strip lies between the two directions, that of its own side. */
   readonly width: Uint8Array;
   /** 0 for no name, or the index in `names` plus 1. */
   readonly street: Uint16Array;
