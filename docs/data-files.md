@@ -33,7 +33,7 @@ The head:
 
 A group is one kind of shape. A chunk is the part of it in one area, so the map draws only what the screen shows. A chunk is `[first, count, west, south, east, north]`.
 
-- `mesh`: triangles with a colour for each corner. `first` is the count of corners, `count` that of indices. A corner is the distance from the south-west of the chunk in steps of 1/30 m. An index counts from the first corner of the chunk. A shade is a place on the list of colours `RAMP` in `src/ground/paint.ts`, 25 from one colour to the next.
+- `mesh`: triangles with a colour for each corner. `first` is the count of corners, `count` that of indices. A corner is the distance from the south-west of the chunk in steps of 1/30 m. An index counts from the first corner of the chunk. A shade is a place on the list of colours `RAMP` in `src/ground/paint.ts`, 25 from one colour to the next. A shade between two colours mixes them: a pit is 118, between `land` and `building`, and a covered canal is 40, between `sea-middle` and `sea`.
 - `area`: the same without a colour for each corner. The whole group has one colour. All groups of the form `mesh` come before those of the form `area`.
 - `line`: `first` is the first point, `count` the count of points. A point is x and y as 32-bit floats, the width in quarter metres, a 1 at the end of a line, and 2 empty bytes.
 

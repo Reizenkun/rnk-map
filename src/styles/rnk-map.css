@@ -24,13 +24,13 @@
   --rnk-map-hill-low: rgba(122, 110, 78, 0.09);
   --rnk-map-hill-high: rgba(122, 110, 78, 0.1);
 
-  /* What stands on it. A shade is the colour of a road or a rail under a bridge. */
+  /* What stands on it. A shade is the colour of a road or a rail under a bridge or in a tunnel. */
   --rnk-map-building: #d9d3c7;
   --rnk-map-road-small: #ffffff;
   --rnk-map-road: #f8d271;
-  --rnk-map-road-shade: #e3b957;
+  --rnk-map-road-shade: #eec564;
   --rnk-map-rail: #aba7a1;
-  --rnk-map-rail-shade: #8f8b85;
+  --rnk-map-rail-shade: #9d9993;
 
   /* Names, and the light around their letters. */
   --rnk-map-name: #4b4a46;
@@ -70,7 +70,7 @@
   --rnk-map-building: #333a46;
   --rnk-map-road-small: #4e5663;
   --rnk-map-road: #8f8465;
-  --rnk-map-road-shade: #6d6550;
+  --rnk-map-road-shade: #7e745a;
   --rnk-map-rail: #a0a2a6;
   --rnk-map-rail-shade: #6c6e74;
 
