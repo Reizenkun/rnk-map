@@ -3,7 +3,9 @@
 ## 1.2.0
 
 - The map of the resource shows the blips of the game with their icons and colours. A click on one sets the waypoint on it.
-- A list of groups in the resource: the player hides the blips that they do not need, and the map keeps the choice.
+- A list of all places in the resource, also for a server with hundreds of blips. It has groups that open, and in a group one row for each type with its icon and its number. A click on the name brings the map to the nearest place of this type, and the next click to the next one. The player hides a type, a group or everything, and the map keeps the choice.
+- The search field finds places by their name too, and the arrow keys go through the list.
+- The controls of the resource have a new look in both themes. The card of the route shows the next turn as a picture, and the name of a blip stands beside its icon on a plain ground. The colours are variables at the top of `web/page.css`.
 - Coloured zones, as the pause map of the game has them: the circles of `AddBlipForRadius`, the rectangles of `AddBlipForArea`, and zones of any shape from other resources. They lie over the roads and under the route, and the name of a zone comes at the cursor.
 - `import.lua` and `import.js`: one line in a resource with blips tells the map their names, their categories and the size of its zones.
 - Exports for other resources: `SetMarker` and `RemoveMarker` for markers of your own, `SetZone` and `RemoveZone` for zones, `SetPostal` and `RemovePostal` for postal codes. The event `rnk-map:markerClicked` tells a click on such a marker.
@@ -16,6 +18,8 @@
 - The next turn names the street behind the crossing. About 2.5 % of the texts had no name or a wrong one: that of a short piece of road inside the crossing, or that of a street behind the turn after it.
 
 If you keep your own `config.lua`, it works as it is, and the map shows the blips. The new lines are `Config.Blips = true`, where `false` turns the blips off, and `Config.BlipCategories = {}` for your own groups.
+
+If you changed `web/page.css` or `web/index.html`, make your changes again in the new files: the elements and the variables of the page have other names.
 
 ## 1.1.1
 

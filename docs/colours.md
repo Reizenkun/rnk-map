@@ -39,4 +39,4 @@ To change a colour in one theme only:
 | `--rnk-map-zone-opacity`                                       | How much of the ground a zone without an `opacity` covers, from 0 to 1.  |
 | `--rnk-map-zone-white`                                         | In place of a nearly white zone, which a light map would hide.           |
 
-The values of both themes are at the top of [rnk-map.css](../src/styles/rnk-map.css). For the full map of the resource, add your rule to `web/page.css`. The colours of its buttons and of the card are there too.
+The values of both themes are at the top of [rnk-map.css](../src/styles/rnk-map.css). For the full map of the resource, add your rule to `web/page.css`. The colours of its buttons, its list and its card are variables at the top of that file.
